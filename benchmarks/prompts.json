@@ -1,0 +1,17 @@
+{
+    "version": 1,
+    "duration_s": 120,
+    "seed": 42,
+    "prompts": [
+        {"id": "lie_numbers", "prompt": "In this town, every lie appears as a number above your head, but one quiet child is born with a number that never changes"},
+        {"id": "shadow_debt", "prompt": "Every time you break a promise, your shadow grows one block taller"},
+        {"id": "kindness_glow", "prompt": "In a village where kind acts make you glow, the brightest person has never smiled"},
+        {"id": "last_day_school", "prompt": "On the last day of school, every student can see how many friends they will keep"},
+        {"id": "forest_echo", "prompt": "A forest that repeats back your secrets one day later"},
+        {"id": "store_time", "prompt": "A corner store that sells extra minutes, but the price is a memory"},
+        {"id": "hospital_colors", "prompt": "In this hospital, everyone's heart color shows how scared they are"},
+        {"id": "plaza_clock", "prompt": "The town plaza clock stops whenever someone tells the truth"},
+        {"id": "bedroom_monster", "prompt": "A kid discovers the monster under the bed is afraid of the dark too"},
+        {"id": "new_kid_rule", "prompt": "In this classroom, whoever speaks last each day loses their voice until tomorrow"}
+    ]
+}

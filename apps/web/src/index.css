@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        color-scheme: dark;
+        --vx-stone: #7d7d85;
+        --vx-stone-hi: #a3a3ab;
+        --vx-stone-lo: #4c4c54;
+        --vx-grass: #5fae3c;
+        --vx-grass-hi: #8fd65f;
+        --vx-grass-lo: #3a7424;
+        --vx-gold: #f2c230;
+        --vx-gold-hi: #ffe27a;
+        --vx-gold-lo: #b8860b;
+        --vx-red: #b8322a;
+        --vx-red-hi: #e25a4f;
+        --vx-red-lo: #7a1d17;
+        --vx-panel: #2b2a33;
+    }
+
+    html,
+    body {
+        min-height: 100%;
+        background-color: #0d1330;
+    }
+
+    body {
+        @apply font-sans text-slate-200 antialiased;
+    }
+
+    ::selection {
+        background: rgba(242, 194, 48, 0.4);
+        color: #fff;
+    }
+}
+
+@layer components {
+    /* Chunky block panel: dark face, light top-left bevel, dark bottom-right bevel, hard drop shadow. */
+    .vx-panel {
+        background: var(--vx-panel);
+        box-shadow:
+            inset 4px 4px 0 rgba(255, 255, 255, 0.08),
+            inset -4px -4px 0 rgba(0, 0, 0, 0.35),
+            6px 6px 0 rgba(0, 0, 0, 0.45);
+        border: 3px solid #111018;
+    }
+
+    .vx-inset {
+        background: rgba(0, 0, 0, 0.3);
+        box-shadow:
+            inset 3px 3px 0 rgba(0, 0, 0, 0.45),
+            inset -3px -3px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .vx-label {
+        @apply font-pixel text-sm uppercase tracking-wider text-slate-300;
+    }
+
+    .vx-input {
+        @apply vx-inset text-slate-100 placeholder:text-slate-500 focus:outline-none;
+        border: 2px solid #111018;
+    }
+
+    .vx-input:focus {
+        border-color: var(--vx-gold);
+    }
+
+    .vx-alert {
+        background: rgba(122, 29, 23, 0.55);
+        border: 2px solid var(--vx-red);
+        color: #ffd9d4;
+    }
+
+    .vx-btn {
+        @apply select-none font-medium text-white transition-transform duration-75;
+        border: 2px solid #111018;
+        text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    .vx-btn:not(:disabled):hover {
+        filter: brightness(1.12);
+    }
+
+    .vx-btn:not(:disabled):active {
+        transform: translate(2px, 2px);
+    }
+
+    .vx-btn:focus-visible {
+        outline: 2px solid var(--vx-gold-hi);
+        outline-offset: 2px;
+    }
+
+    .vx-btn-stone,
+    .vx-block-stone {
+        background: var(--vx-stone);
+        box-shadow:
+            inset 3px 3px 0 var(--vx-stone-hi),
+            inset -3px -3px 0 var(--vx-stone-lo);
+    }
+
+    .vx-btn-grass,
+    .vx-block-grass {
+        background: var(--vx-grass);
+        box-shadow:
+            inset 3px 3px 0 var(--vx-grass-hi),
+            inset -3px -3px 0 var(--vx-grass-lo);
+    }
+
+    .vx-btn-gold,
+    .vx-block-gold {
+        background: var(--vx-gold);
+        box-shadow:
+            inset 4px 4px 0 var(--vx-gold-hi),
+            inset -4px -4px 0 var(--vx-gold-lo);
+    }
+
+    .vx-btn-gold {
+        color: #3a2a00;
+        text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    .vx-btn-redstone,
+    .vx-block-redstone {
+        background: var(--vx-red);
+        box-shadow:
+            inset 3px 3px 0 var(--vx-red-hi),
+            inset -3px -3px 0 var(--vx-red-lo);
+    }
+
+    [class*="vx-block-"] {
+        border: 2px solid #111018;
+    }
+
+    /* Slider: a block track filled with grass up to the value, with a square gold thumb. */
+    .vx-range {
+        @apply h-4 w-full cursor-pointer appearance-none;
+        border: 2px solid #111018;
+        background: linear-gradient(
+            90deg,
+            var(--vx-grass) 0%,
+            var(--vx-grass) var(--fill, 50%),
+            #1a1920 var(--fill, 50%)
+        );
+        box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    .vx-range::-webkit-slider-thumb {
+        @apply h-6 w-6 cursor-grab appearance-none;
+        background: var(--vx-gold);
+        border: 2px solid #111018;
+        box-shadow:
+            inset 3px 3px 0 var(--vx-gold-hi),
+            inset -3px -3px 0 var(--vx-gold-lo);
+    }
+
+    .vx-range::-moz-range-thumb {
+        @apply h-5 w-5 cursor-grab rounded-none;
+        background: var(--vx-gold);
+        border: 2px solid #111018;
+    }
+
+    .vx-range:focus-visible {
+        outline: 2px solid var(--vx-gold-hi);
+        outline-offset: 3px;
+    }
+
+    /* Sky decorations. */
+    .vx-stars {
+        background: transparent;
+        box-shadow:
+            8vw 6vh #fff,
+            19vw 14vh #cfd8ff,
+            31vw 4vh #fff,
+            44vw 11vh #fff,
+            57vw 22vh #cfd8ff,
+            68vw 3vh #fff,
+            93vw 28vh #fff,
+            4vw 30vh #cfd8ff,
+            25vw 40vh #fff,
+            50vw 36vh #fff,
+            80vw 44vh #cfd8ff,
+            12vw 52vh #fff,
+            62vw 55vh #fff,
+            88vw 60vh #cfd8ff,
+            37vw 63vh #fff;
+        width: 4px;
+        height: 4px;
+    }
+
+    .vx-moon {
+        background: #f4f1d6;
+        box-shadow:
+            inset -10px -10px 0 #d9d4ad,
+            inset 14px 10px 0 -6px #fffde8,
+            0 0 60px rgba(244, 241, 214, 0.35);
+    }
+
+    .vx-cloud {
+        background: rgba(230, 236, 255, 0.85);
+        box-shadow:
+            24px -16px 0 0 rgba(230, 236, 255, 0.85),
+            56px -16px 0 0 rgba(230, 236, 255, 0.85);
+    }
+
+    .vx-ground {
+        background:
+            linear-gradient(
+                to bottom,
+                var(--vx-grass) 0,
+                var(--vx-grass) 14px,
+                var(--vx-grass-lo) 14px,
+                var(--vx-grass-lo) 18px,
+                transparent 18px
+            ),
+            repeating-linear-gradient(90deg, #7a4f27 0 16px, #6b4321 16px 32px, #845a2f 32px 48px);
+        box-shadow: 0 -4px 0 #2c5a1b;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

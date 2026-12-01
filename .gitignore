@@ -1,0 +1,35 @@
+# Secrets and private briefs — never commit
+private/
+API_KEY.txt
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+apps/web/node_modules/
+apps/web/dist/
+
+# Generated runs (large media)
+runs/*
+!runs/.gitkeep
+
+# OS
+.DS_Store
+
+# User-supplied music tracks (license is the user's responsibility; do not redistribute)
+assets/music/*.mp3
+assets/music/*.wav
+assets/music/*.m4a
+
+# Local-only presentation material and exports
+docs/poster.html
+docs/poster-outline.md
+docs/presentation.md
+output/
+*.log
