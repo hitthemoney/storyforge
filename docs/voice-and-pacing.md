@@ -1,6 +1,6 @@
-# Voice and pacing (REVISE2)
+# Voice and pacing
 
-REVISE2 asked for a tighter, faster film and a narrator with more enthusiasm and audible emotion. This page
+An earlier revision asked for a tighter, faster film and a narrator with more enthusiasm and audible emotion. This page
 records what changed and the measurements behind each number. Nobody listened to the audio while tuning it, so
 every choice rests on numbers measured from the synthesized audio.
 
@@ -15,7 +15,7 @@ every choice rests on numbers measured from the synthesized audio.
 | Seconds per shot | 3.5-4.5 | **3.0-3.5** (34-40 shots for 120 s, 42-50 for 150 s) | `models/specs.py` |
 | Longest shot | 8 s | **6 s** for non-final shots; final shot up to 8 s | `MAX_SHOT_DURATION_S`, `MAX_FINAL_SHOT_DURATION_S` |
 | Narration words per shot | 16 | **12** | `MAX_NARRATION_WORDS_PER_SHOT` |
-| Narration word band (storyteller) | 2.65-3.0 words/s (REVISE2) | **2.333-3.0** (target 2.708; STORYREVISOR.md: 280-360 words for 120 s, preferred 300-350) | `WORDS_PER_120S_*`, `WORDS_PER_SECOND_*` |
+| Narration word band (storyteller) | 2.65-3.0 words/s (earlier brief) | **2.333-3.0** (target 2.708; story brief: 280-360 words for 120 s, preferred 300-350) | `WORDS_PER_120S_*`, `WORDS_PER_SECOND_*` |
 | `MAX_SHOTS` | 48 | 50 (the `shot_NN` id pattern allows 99) | `models/specs.py` |
 
 How the speed is applied:
@@ -58,9 +58,9 @@ Measured with `kokoro-onnx`, the narrator voice at +2 semitones, after the pipel
 
 Kokoro's `speed` parameter shortens speech less than it suggests: 1.1 is about 5.5% faster, not 10%.
 
-### Word band (STORYREVISOR.md IV)
+### Word band
 
-STORYREVISOR.md governs story length. A 120 s story allows 280-360 spoken words and prefers 300-350. The band
+The story brief governs story length. A 120 s story allows 280-360 spoken words and prefers 300-350. The band
 scales linearly with the requested duration:
 
 | Duration | Allowed (`word_target_range`) | Preferred (`preferred_word_range`) | Target (`word_target`) |

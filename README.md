@@ -1,63 +1,74 @@
 # StoryForge
 
-StoryForge turns a one-sentence premise into a complete 90-150 second vertical (1080x1920) story video set in a
-procedural, blocky voxel world. It writes and narrates the story, adds music, sound effects and animated captions,
-and renders it, all from one command.
+**One sentence in, a finished narrated video out.** StoryForge turns a premise into a 90-150 second vertical
+(1080x1920) story video set in a procedural, blocky voxel world. AI agents write the story, plan about 40 shots,
+check their own work and fix it. Plain code then places the cameras, records the voice, renders every shot in
+Blender, mixes music and sound effects, burns in captions and runs QA on the final video.
+
+Project page with example shots: **https://hitthemoney.com/storyforge/**
+
+<p>
+  <img src="docs/site/v2_hook.jpg" width="160" alt="Opening shot">
+  <img src="docs/site/v2_rule.jpg" width="160" alt="The rule shown on screen">
+  <img src="docs/site/v2_road.jpg" width="160" alt="A road shot">
+  <img src="docs/site/v2_glow.jpg" width="160" alt="The ending">
+</p>
 
 ```bash
 storyforge generate --prompt "In this town, every lie appears above your head" \
     --duration 120 --seed 42 --quality final --output runs/full-story
 ```
 
-## Problem, users and purpose
+## Build it
 
-Short-form vertical video takes a lot of separate skills: writing, storyboarding, 3D blocking, voice, sound,
-captions and editing. StoryForge chains these steps into one observable, resumable pipeline that runs on your own
-machine.
+```bash
+git clone https://github.com/hitthemoney/storyforge.git && cd storyforge
+make setup          # .venv + Python deps + build the web UI
+make voice-setup    # free local Kokoro voice (~350 MB download)
+cp .env.example .env   # then set HOPSCOTCH_API_KEY
+make doctor         # checks Blender, FFmpeg, voice and the API key
+make web            # http://127.0.0.1:8000
+```
 
-- **Short-form creators** who want to prototype story concepts quickly and iterate on premises.
-- **Students learning storytelling** who want to see how hook, rule, escalation, climax (with an optional twist) and
-  ending fit into two minutes.
-- **Educators** who want a concrete, inspectable example of a multi-agent AI workflow with validation and QA.
+You need Python 3.12+, Blender 4.2+, FFmpeg with libass, and Node 22 + pnpm for the web UI. The full list is under
+[Requirements](#requirements).
 
-StoryForge is **local-first**. Blender, FFmpeg, TTS (the free local Kokoro model, or macOS `say` as a fallback),
-music and SFX synthesis, the job queue and the web UI all run locally. Only the language-model calls (storyteller,
-story editor, writer/adapter, director, critic, repair) go to the Hopscotch API. ElevenLabs or another
-OpenAI-compatible TTS endpoint are used only if you configure them.
+## How a video gets made
 
-> **Disclosure.** Rendered media has **no watermark, badge, title card or AI disclosure**. If you publish a video,
-> you are responsible for adding any disclosure that your platform or audience requires. Internal provenance
-> (models, prompts hashes, seeds, providers) is recorded in `manifest.json`. It never appears in the video.
+| Step | Who | What happens |
+|---|---|---|
+| 1. Storyteller | AI | Drafts the story from the premise: a title, a mood and continuous narration that opens with "In this ...". Its development notes (concepts, chosen direction, ending design, causal chain, self-critique) are saved but never shown |
+| 2. Editor | AI + code | Code checks every draft (opening, word band, cliches, stock endings, comforting endings). An editor agent reviews hook, agency, causal gaps, rule consistency and whether the ending is earned. Any problem sends the draft back: **up to 2 rewrites**, best round kept |
+| 3. Writer | AI | Turns the narration into a structured `StorySpec` (beats, rule, cast, locations) without rewriting it. Fidelity must stay at or above 0.97 |
+| 4. Director | AI | Picks about 40 shots from a fixed menu of shot types, actions and locations |
+| 5. Validators | code | Check every shot: timing, coverage, camera framing, overlay numbers that match the narration |
+| 6. Critic | AI | Reviews the whole plan for coherence, pacing, a passive protagonist, random events, a soft ending |
+| 7. Repair | AI + code | Patches only the flagged shots; every other shot is hash-checked as unchanged. **Up to 2 rounds** |
+| 8. Voice | code | A local Kokoro voice reads the script first, so shot lengths fit the speech |
+| 9. Render | code | Blender Eevee renders every shot; shots are cached so a crash resumes |
+| 10. Mix | code | Royalty-free music, synthesized sound effects, ducking and loudness normalization |
+| 11. QA | code | Checks the final video (black or frozen frames, silence, runtime, resolution) and **re-renders only the bad shots** |
 
-## How a story is made
+The language model never writes code that gets run. It only chooses from menus, and deterministic code computes
+everything exact. The person gives the idea and decides whether to publish. Details:
+[docs/architecture.md](docs/architecture.md).
 
-[STORYREVISOR.md](STORYREVISOR.md) governs story generation. It overrides the story rules in the older REVISE.md and
-REVISE2.md where they conflict; the REVISE2 darkness rules still apply.
+**Story rules.** Stories are dark by default (dread, loss, an ending that chills or aches). The word band is
+280-360 words for 120 s (300-350 preferred), scaled with `--duration` (210-270 for 90 s, 350-450 for 150 s). A twist
+and a mirrored last line are optional; without a twist the last 20% of shots are the climax. See
+[docs/voice-and-pacing.md](docs/voice-and-pacing.md).
 
-1. **Storyteller** (`storyforge/agents/storyteller.py`). The first model call. Its system prompt carries the
-   STORYREVISOR directive (sections I-XIII), adapted only for JSON output. It returns a title, a mood, continuous
-   narration that starts with "In this", a word count, and internal development notes: at least five concepts, the
-   selected direction, the ending design, the causal chain, a critique of the first draft and the revisions. The notes
-   are saved to `state/storyteller.json` and never narrated or shown.
-2. **Narrative critique loop.** Deterministic story checks run on every draft. These are errors: an opening that is
-   not exactly "In this ..." (or a standalone "In this:" fragment), a word count outside the band, empty retention
-   phrases ("Little did they know"), stock final lines ("And they were never seen again"), and a comforting ending
-   unless the user chose an uplifting mood. Familiar tropes, generic hook adjectives, invented place names and
-   repeated character names are warnings. A story-editor call then returns `pass` or `revise` with issues keyed to
-   the STORYREVISOR checks (hook strength, protagonist agency, causal gaps, rule consistency, ending earned, and so
-   on). A `revise` verdict or any check error sends the draft back for a rewrite, at most twice. The best round is
-   kept: fewest check errors, then an editor pass. A missing "In this" opening after the last rewrite fails the run.
-   Any other error that is left becomes a run warning.
-3. **Writer (adapter)**. Turns the final narration into the structured `StorySpec` (beats, rule, cast, locations)
-   without rewriting it. Its narration must keep a normalized-token similarity of at least 0.97 to the storyteller's
-   and still start with "In this". Otherwise it gets one corrective retry, and then the storyteller's narration is
-   forced into the spec. `beats.twist` is `"none"` when the story has no twist.
-4. **Director, validator, critic, repair**. Storyboard and review as before. The final 20% of shots are `twist`
-   when the story has a twist and `climax` when it does not. `twist_timing` is a warning that is checked only when a
-   twist exists. A mirrored last line is optional, so there is no `missing_echo` finding.
+## Use it responsibly
 
-Word band: 280-360 words for 120 s (300-350 preferred), scaled linearly with `--duration` (210-270 for 90 s,
-350-450 for 150 s). See [docs/voice-and-pacing.md](docs/voice-and-pacing.md).
+Rendered media has **no watermark, badge, title card or AI disclosure**. If you publish a video, you are responsible
+for labeling it as AI-generated wherever your platform or audience expects it. Internal provenance (models, prompt
+hashes, seeds, providers) is recorded in `manifest.json` and never appears in the video. All art is generated by
+code. No Minecraft, Roblox or other game assets are used. Music tracks you add must be royalty-free or licensed to
+you. StoryForge never posts anything and runs one video at a time. See [docs/ethics.md](docs/ethics.md).
+
+StoryForge is **local-first**. Blender, FFmpeg, the voice, music and SFX synthesis, the job queue and the web UI all
+run on your machine. Only the agent calls (storyteller, editor, writer, director, critic, repair) go to the Hopscotch
+API. ElevenLabs or another OpenAI-compatible TTS endpoint are used only if you configure them.
 
 ## Requirements
 
@@ -69,21 +80,17 @@ Word band: 280-360 words for 120 s (300-350 preferred), scaled linearly with `--
 - A TTS provider: local Kokoro (recommended, free: `make voice-setup`), macOS `say` (built in), ElevenLabs or an
   OpenAI-compatible `/audio/speech` endpoint. See [Voice](#voice)
 
-## Quick start
+## API key and make targets
 
-```bash
-make setup     # create .venv, pip install -e ".[dev]", pnpm install + build the web UI
-```
+StoryForge looks for the Hopscotch key in this order:
 
-Provide the Hopscotch key in one of these ways. StoryForge checks them in this order:
-
-1. The `HOPSCOTCH_API_KEY` environment variable.
+1. The `HOPSCOTCH_API_KEY` environment variable (a `.env` file in the project root is loaded into it).
 2. The first non-empty line of `private/secrets/API_KEY.txt` (preferred), then `API_KEY.txt`, in the current
-   directory or the project root. The whole `private/` folder and `API_KEY.txt` are git-ignored.
+   directory or the project root. The whole `private/` folder, `API_KEY.txt` and `.env` are git-ignored.
 
 ```bash
 make doctor       # environment checks + a minimal Hopscotch ping (the key is never printed)
-make full-story   # the required command above -> runs/full-story
+make full-story   # the example command at the top -> runs/full-story
 make acceptance   # the acceptance prompt -> runs/acceptance-story
 make web          # build the UI and serve it at http://127.0.0.1:8000
 ```
@@ -109,7 +116,7 @@ The music bed is a track from `assets/music/`: `numbers-instrumental-loop.mp3` i
 file in that folder. It is trimmed to the story length (looped if shorter), faded in and out, and ducked under the
 narration. Choose another with `--music PATH` or `STORYFORGE_MUSIC_TRACK=PATH`; `--music procedural` uses the
 built-in procedural score (also the fallback when the folder is empty) and `--music none` gives no music. The web UI
-lists the tracks in `assets/music` under **Advanced render options**. Tracks in `assets/music` are git-ignored:
+lists the tracks in `assets/music` under **Advanced**. Tracks in `assets/music` are git-ignored:
 you are responsible for having the rights to any track you add. The source recorded in `manifest.json` and
 `metrics.json` is `music_source`.
 
@@ -232,11 +239,11 @@ Provider order when `STORYFORGE_TTS_PROVIDER` is unset:
    calm kid. Better voices are free in System Settings → Accessibility → Spoken Content.
 
 Only the narrator gets the young-voice pitch shift; dialogue voices are distinct stock voices. Every voice speaks at
-`STORYFORGE_TTS_SPEED` (default 1.1, REVISE2's tighter pace). The provider, narrator voice, pitch and speed are
+`STORYFORGE_TTS_SPEED` (default 1.1). The provider, narrator voice, pitch and speed are
 recorded in `manifest.json` and `metrics.json` (`tts_provider`, `tts_narrator_voice`, `voice_pitch_semitones`,
 `tts_speed`), and the per-shot audio cache keys include all of them.
 
-**Pace and emotion (REVISE2).** Narration starts 0.1 s into each shot and keeps 0.2 s of air before the cut (final
+**Pace and emotion.** Narration starts 0.1 s into each shot and keeps 0.2 s of air before the cut (final
 hold 1.6 s), so the opening line plays within the first second (QA warns otherwise). Shots cut every ~3-3.5 s
 (34-40 shots for 120 s); only the final beat may run past ~6 s, and a shot whose speech needs more stretches rather
 than cutting the line. Dialogue lines carry a `delivery` (`yell`, `whisper`, `sad`, `afraid`, `angry`, `excited`,
@@ -244,7 +251,7 @@ than cutting the line. Dialogue lines carry a `delivery` (`yell`, `whisper`, `sa
 tempo kept), gain and dynamics, the narrator voices the shot's emotion at half strength, and yelled lines get
 larger yellow captions. Measurements and the full parameter table: [docs/voice-and-pacing.md](docs/voice-and-pacing.md).
 
-**Floating numbers (REVISE2).** After the director, a deterministic ledger (`storyforge/pipeline/overlay_ledger.py`)
+**Floating numbers.** After the director, a deterministic ledger (`storyforge/pipeline/overlay_ledger.py`)
 keeps each character's number consistent with the narration: a value changes only through an on-screen count-up or
 glitch that starts from the last shown value, and numbers the narration states win. A thinning pass then keeps
 numbers only where they matter (rule shots, narration about the number, change events, the twist and the ending),
@@ -278,13 +285,16 @@ current image name, port and model name.
 
 ## Web demo
 
-`make web` builds `apps/web` and runs `storyforge serve`. The UI lets you:
+`make web` builds `apps/web` and runs `storyforge serve`. The page is deliberately small:
 
-- type a premise and set the sliders: length (90-150 s, default 120), Eevee samples and seed; pick a mood, music
-  track and the render toggles (final quality, motion blur, native 1080p, half frame rate)
-- while a video is generating the page shows a block progress bar, the current stage and shot, elapsed time and a
-  Cancel button instead of the form. Everything comes from the server, so reloading the page (or opening it in
-  another tab) shows the same state
+- type a premise, set the **Length** slider (90-150 s) and pick a mood. Dark moods are grouped first; the uplifting
+  ones sit under "Explicit only"
+- **Advanced** holds the rest as two-option switches that mark the default: quality (final / preview), resolution
+  (fast 720p upscale / native 1080p), frame rate (full / half), motion blur (on / off), plus samples and seed
+  sliders, the music track and a reset button
+- while a video is generating, the form is replaced by a block progress bar, the current stage and shot, elapsed
+  time and a Cancel button. State comes from the server, so reloading the page or opening another tab shows the same
+  job
 - play and download the latest video, switch between earlier ones, and resume a cancelled or failed job
 
 The backend runs the **same CLI** as a subprocess with `--json-events`. It keeps jobs in SQLite (`runs/web/`) and
@@ -370,7 +380,8 @@ apps/api/              FastAPI backend, SQLite queue, SSE, safe artifact access
 apps/web/              React + Vite + TypeScript + Tailwind UI
 benchmarks/            10-prompt benchmark runner
 tests/unit, tests/integration, tests/fixtures
-docs/                  architecture, engine decision, evaluation, poster, demo, ethics
+docs/                  architecture, voice and pacing, engine decision, evaluation, benchmark report, demo, ethics,
+                       and the project page (index.html, served by GitHub Pages)
 ```
 
 ## Troubleshooting

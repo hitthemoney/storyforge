@@ -8,7 +8,7 @@ cameras, Blender scenes, audio and video.
 
 ```mermaid
 flowchart TD
-    P[prompt] --> ST[storyteller<br/>Hopscotch, STORYREVISOR.md]
+    P[prompt] --> ST[storyteller<br/>Hopscotch]
     ST --> SC[story checks<br/>deterministic] --> SE[story editor<br/>Hopscotch]
     SE -->|revise or check error, max 2 rewrites| ST
     SE -->|pass, or best round| W[writer / adapter<br/>Hopscotch, narration kept verbatim]
@@ -39,8 +39,7 @@ silent fallback.
 
 ## Story generation (`storyforge/agents/storyteller.py`)
 
-[STORYREVISOR.md](../STORYREVISOR.md) governs story generation. Where it conflicts with the story rules in
-REVISE.md or REVISE2.md, it wins. The REVISE2 darkness rules stay in force (see the tone policy below).
+A written story brief governs story generation, and the darkness rules stay in force (see the tone policy below).
 
 The `storyteller` stage is the first model call. `STORYTELLER_SYSTEM_V1` carries the directive's sections I-XIII
 almost word for word. Only section XII (the output contract) is adapted, to ask for JSON, and a short block of
@@ -56,7 +55,7 @@ finding. The output model, `StorytellerOutput`, has these fields:
 The development notes are persisted in `state/storyteller.json` with every round. They are never narrated, captioned
 or rendered.
 
-**Narrative critique loop** (STORYREVISOR Phase 6/7). After each draft, `story_checks` runs deterministic checks:
+**Narrative critique loop.** After each draft, `story_checks` runs deterministic checks:
 
 | Severity | Code | Rule |
 |---|---|---|
@@ -66,7 +65,7 @@ or rendered.
 | error | `empty_retention_phrase` | "But what happened next was even worse", "Little did they know", "Everything was about to change", "Nothing could prepare them for what came next" (case- and punctuation-tolerant) |
 | error | `predictable_final_line` | In the last two sentences: "never seen again", "the nightmare had only begun", "some say the screams can still be heard", "realized he/she/they was/were already dead", "the real monster was ..." |
 | error | `comforting_ending` | `tone.uplifting_phrases` in the last two sentences, unless the user chose an uplifting mood |
-| warning | `familiar_trope` | STORYREVISOR I.3 markers: future-self call, dead all along, moving reflection, 3:00 AM, a voice saying a name, an impossible old photograph, simulation/dream reveal, narrator was the monster, time loop |
+| warning | `familiar_trope` | Trope markers: future-self call, dead all along, moving reflection, 3:00 AM, a voice saying a name, an impossible old photograph, simulation/dream reveal, narrator was the monster, time loop |
 | warning | `generic_hook_adjective` | creepy, terrifying, strange or mysterious in the first sentence |
 | warning | `invented_place_name`, `name_overuse` | Invented proper place names; one character name used more than 3 times |
 
@@ -100,13 +99,13 @@ model as a correction block.
 |---|---|---|
 | **Writer / adapter** (`writer.py`) | `WriterOutput` -> `StorySpec` | Gets the storyteller's title, mood and `<narration>`, and returns structured data without rewriting the story. The narration must keep a normalized-token similarity of at least `MIN_NARRATION_FIDELITY = 0.97` to the storyteller's and still start with "In this". Only minimal camera edits are allowed, such as writing the rule's number as digits. Otherwise the adapter gets one corrective retry, and then the storyteller narration is forced into the output. The title and mood come from the storyteller. `protagonist_id` exists and has role `protagonist`. Character and location ids are unique. Location names contain no invented proper nouns. Shirt colors are distinct (they are hue-rotated if too close), and no two appearances are identical. Beats: hook, rule, setup, 2-5 escalations, twist (`"none"` or empty when the story has none), ending |
 | **Director** (`director.py`) | `StoryboardDraft` | Shot count within `shot_target_range(duration)` (roughly one shot per 3-3.5 s, so 34-40 for 120 s; shots are merged or split as needed; at most 12 spoken words per shot). The shots' narration joined together must equal the story narration exactly (drifted slices are re-aligned; similarity below 0.9 triggers a retry). Unknown character or location ids are fixed or retried. Beat order is hook, rule, setup/escalation, then `twist` (story with a twist) or `climax` (no twist) for the final 20% of the runtime, then ending. `climax` ranks with `twist`. Per-shot word cap: long sentences are cut at clause boundaries, and `limit_shot_words` splits, merges or spreads narration so that no shot exceeds `MAX_NARRATION_WORDS_PER_SHOT`. Overlays then go through a deterministic per-character ledger (`pipeline/overlay_ledger.py`): a number changes only through an on-screen `count_up`/`glitch`, a `count_up` starts at the value last shown, counts move only in the rule's direction, numbers the narration states win (including both ends of "her 11 became 12" / "from 3 to 9", a number that "flickers" or "appears" read as the value after a change, and possessives: "the old man's 11" goes to the character whose role-style id or description names him, while "a baker's 3" for someone outside the cast is ignored), and a protagonist number the story calls fixed stays fixed until the twist; when a twist shot shows that exact number above another character, it is removed from the protagonist in later shots. Rule shots demonstrate the mechanic with a free-floating count unless the narration names who lies. The ledger also runs over the shots a repair patched. A thinning pass keeps numbers only on shots where they matter (rule, narration about the number, change events, twist, ending), at most about 55% of shots. A value stated after one the earlier narration already stated ("A 13 flickered" ... "The 14 glowed") is the end of a change, not a correction of the earlier shot. After TTS, `align_change_timing` sets an overlay's hidden `change_at` so a `count_up`/`glitch` shows its end value by the time a caption naming that value appears (the renderer moves its last swap there). The validator reports leftovers as `overlay_value_inconsistent` and `overlay_overuse` |
-| **Critic** (`critic.py`) | `CriticOutput` -> `QualityReport(source="critic")` | Reads the full storyboard plus the validator report. Checks plot coherence, character consistency (including who carries the rule overlay), visual coverage of every narrated line, ending resolution and hook strength. It also reports the STORYREVISOR failure modes `passive_protagonist`, `random_events`, `new_rule_at_climax` and `unresolved_plot`, and gratuitous names as `name_overuse`. `weak_twist` applies only when `beats.twist` describes a twist; twist-only codes on a story without a twist, and `missing_echo`, are downgraded to `info`. Scores are 0-10, and a score below 6 fails that check. Only `error`/`critical` issues block |
+| **Critic** (`critic.py`) | `CriticOutput` -> `QualityReport(source="critic")` | Reads the full storyboard plus the validator report. Checks plot coherence, character consistency (including who carries the rule overlay), visual coverage of every narrated line, ending resolution and hook strength. It also reports the story-brief failure modes `passive_protagonist`, `random_events`, `new_rule_at_climax` and `unresolved_plot`, and gratuitous names as `name_overuse`. `weak_twist` applies only when `beats.twist` describes a twist; twist-only codes on a story without a twist, and `missing_echo`, are downgraded to `info`. Scores are 0-10, and a score below 6 fails that check. Only `error`/`critical` issues block |
 | **Repair** (`repair.py`) | `RepairOutput` (`ShotPatch`, `StoryFieldPatch`) | Receives a `RepairRequest` naming the target shots and allowed story fields. Patches are applied field by field. Only the targets are re-planned. Every other shot is verified unchanged with `stable_hash`, and an integrity error is raised otherwise. Narration patches are rejected (the original shot narration is kept, other fields still apply) when the joined narration would lose the "In this" opening or gain a storyteller check error it did not have (banned phrases, stock final lines, a comforting ending, the word band) |
 
 The critic/repair loop runs at most `MAX_CRITIC_REPAIR_ITERATIONS = 2` times. Issues that remain afterwards are
 reported as warnings.
 
-**Tone policy** (`storyforge/tone.py`, REVISE2.md). Stories are dark by default: tragedy, dread, loss or moral
+**Tone policy** (`storyforge/tone.py`). Stories are dark by default: tragedy, dread, loss or moral
 horror, with an ending that leaves a chill or an ache. No redemption arc, comforting resolution or lesson.
 
 - Without `--mood`, the storyteller may pick only `AUTO_MOODS` (`eerie`, `tense`, `melancholy`, `mysterious`,
@@ -244,7 +243,7 @@ The `narration` stage synthesizes every shot's narration and dialogue before any
 `retime_scene` then sets each shot's duration from the measured audio, so audio and video stay in sync by
 construction:
 
-- **Each shot** gets `spoken + 0.1 s lead-in + 0.2 s tail`, at least 1.5 s (REVISE2 tight pace).
+- **Each shot** gets `spoken + 0.1 s lead-in + 0.2 s tail`, at least 1.5 s.
 - **The last shot** holds an extra 1.6 s and may run to 8 s; other shots aim to cut by 6 s, and one whose measured
   speech needs longer stretches (up to 8 s) instead of cutting the line.
 - **Padding** is spread toward the target runtime (non-final shots never padded past 6 s). Padding only ever grows shots; nothing is compressed or

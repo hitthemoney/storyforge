@@ -8,7 +8,7 @@
   OpenAI-compatible endpoint, the local Kokoro model, or macOS `say`). StoryForge never clones voices and does
   not support voice-cloning models (such as XTTS or F5-TTS); the childlike narrator is an adult or young-adult stock
   voice raised a few semitones with FFmpeg, not an imitation of any real person. The default Kokoro narrator is the
-  stock `af_sarah` voice (`af_heart` before REVISE2); emotional deliveries (yell, whisper, sad and so on) are plain
+  stock `af_sarah` voice; emotional deliveries (yell, whisper, sad and so on) are plain
   FFmpeg speed, pitch, volume and filter changes applied to that same stock voice. Kokoro (model weights and the
   `kokoro-onnx` runtime) is licensed under Apache-2.0, so it is free to use, including commercially; its model files
   are downloaded at setup time and are not redistributed in this repository.
