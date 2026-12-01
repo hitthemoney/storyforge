@@ -1177,10 +1177,11 @@ Check:
    narration does not talk about the number; overlays belong in at most about half of the shots.
 7. Logic: the rule as stated in beats.rule is obeyed by every shot; any twist reframes it without contradicting it.
 8. Twist quality, ONLY when the story has a twist (story_summary.has_twist is true): the twist is earned (a clue
-   planted early), reframes earlier events and the rule, has a real consequence, and ideally lands late (see twist_window; late
-   timing is only a warning, code "twist_timing"). Flag a twist that is obvious from the premise, unearned, a dream / hallucination /
-   "none of it was real" reveal, or one that introduces a random new element. When has_twist is false, never flag
-   a missing or weak twist: a straightforward tragic ending is preferred to a confusing twist.
+   planted early), reframes earlier events and the rule, has a real consequence, and ideally lands late (see
+   twist_window; early timing is only a warning, code "twist_timing"). Flag a twist that is obvious from the
+   premise, unearned, a dream / hallucination / "none of it was real" reveal, or one that introduces a random new
+   element. When has_twist is false, never flag a missing or weak twist: a straightforward tragic ending is
+   preferred to a confusing twist.
 9. Names: flag invented proper nouns for places ("Millbrook", "Elm Street") anywhere in narration or descriptions;
    places should be generic ("the town", "the river"). Flag gratuitous character names used where a role ("the
    child", "her mother") would do: names should appear only a few times in the whole narration.
@@ -1375,7 +1376,8 @@ MOOD_INSTRUCTIONS: dict[StoryMood, str] = {
         + _EXPLICIT_UPLIFT
     ),
     StoryMood.MYSTERIOUS: (
-        "mysterious: clues and questions, an answer (a reveal or a plain tragic outcome) that is worse than not knowing."
+        "mysterious: clues and questions, an answer (a reveal or a plain tragic outcome) that is worse than not "
+        "knowing."
     ),
     StoryMood.OMINOUS: (
         "ominous: a slow, heavy sense that something terrible is coming and cannot be stopped; low, cold images, "

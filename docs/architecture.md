@@ -78,10 +78,11 @@ the narration and the deterministic findings. It returns `verdict` (`pass`/`revi
 as `revise`.
 
 A `revise` verdict or any deterministic error triggers a rewrite. There are at most `MAX_REWRITE_ROUNDS = 2`
-rewrites, so at most 3 storyteller calls and 3 editor calls. The kept round is the one with the fewest deterministic
-errors, then an editor pass, then the fewest editor errors, then the latest round. If the kept round still has no
-valid "In this" opening, the run fails. Any other remaining error, such as a word count just outside the band,
-becomes a run warning; QA checks runtime again, and a duration mismatch there is only a warning.
+rewrites, so at most 3 storyteller calls and 3 editor calls. The kept round is the one with no opening (hard)
+error first, then the fewest deterministic errors, then an editor pass, then the fewest editor errors, then the
+latest round. If no round has a valid "In this" opening, the run fails. Any other remaining error, such as a word
+count just outside the band, becomes a run warning; QA checks runtime again, and a duration mismatch there is only
+a warning.
 
 The stage records `StoryStageSummary` in `manifest.json` (`story`): `storyteller_rounds`, `rewrite_rounds`,
 `selected_round`, `editor_verdicts`, `final_word_count`, `accepted`, `remaining_errors`, `warnings` and
@@ -100,7 +101,7 @@ model as a correction block.
 | **Writer / adapter** (`writer.py`) | `WriterOutput` -> `StorySpec` | Gets the storyteller's title, mood and `<narration>`, and returns structured data without rewriting the story. The narration must keep a normalized-token similarity of at least `MIN_NARRATION_FIDELITY = 0.97` to the storyteller's and still start with "In this". Only minimal camera edits are allowed, such as writing the rule's number as digits. Otherwise the adapter gets one corrective retry, and then the storyteller narration is forced into the output. The title and mood come from the storyteller. `protagonist_id` exists and has role `protagonist`. Character and location ids are unique. Location names contain no invented proper nouns. Shirt colors are distinct (they are hue-rotated if too close), and no two appearances are identical. Beats: hook, rule, setup, 2-5 escalations, twist (`"none"` or empty when the story has none), ending |
 | **Director** (`director.py`) | `StoryboardDraft` | Shot count within `shot_target_range(duration)` (roughly one shot per 3-3.5 s, so 34-40 for 120 s; shots are merged or split as needed; at most 12 spoken words per shot). The shots' narration joined together must equal the story narration exactly (drifted slices are re-aligned; similarity below 0.9 triggers a retry). Unknown character or location ids are fixed or retried. Beat order is hook, rule, setup/escalation, then `twist` (story with a twist) or `climax` (no twist) for the final 20% of the runtime, then ending. `climax` ranks with `twist`. Per-shot word cap: long sentences are cut at clause boundaries, and `limit_shot_words` splits, merges or spreads narration so that no shot exceeds `MAX_NARRATION_WORDS_PER_SHOT`. Overlays then go through a deterministic per-character ledger (`pipeline/overlay_ledger.py`): a number changes only through an on-screen `count_up`/`glitch`, a `count_up` starts at the value last shown, counts move only in the rule's direction, numbers the narration states win (including both ends of "her 11 became 12" / "from 3 to 9", a number that "flickers" or "appears" read as the value after a change, and possessives: "the old man's 11" goes to the character whose role-style id or description names him, while "a baker's 3" for someone outside the cast is ignored), and a protagonist number the story calls fixed stays fixed until the twist; when a twist shot shows that exact number above another character, it is removed from the protagonist in later shots. Rule shots demonstrate the mechanic with a free-floating count unless the narration names who lies. The ledger also runs over the shots a repair patched. A thinning pass keeps numbers only on shots where they matter (rule, narration about the number, change events, twist, ending), at most about 55% of shots. A value stated after one the earlier narration already stated ("A 13 flickered" ... "The 14 glowed") is the end of a change, not a correction of the earlier shot. After TTS, `align_change_timing` sets an overlay's hidden `change_at` so a `count_up`/`glitch` shows its end value by the time a caption naming that value appears (the renderer moves its last swap there). The validator reports leftovers as `overlay_value_inconsistent` and `overlay_overuse` |
 | **Critic** (`critic.py`) | `CriticOutput` -> `QualityReport(source="critic")` | Reads the full storyboard plus the validator report. Checks plot coherence, character consistency (including who carries the rule overlay), visual coverage of every narrated line, ending resolution and hook strength. It also reports the STORYREVISOR failure modes `passive_protagonist`, `random_events`, `new_rule_at_climax` and `unresolved_plot`, and gratuitous names as `name_overuse`. `weak_twist` applies only when `beats.twist` describes a twist; twist-only codes on a story without a twist, and `missing_echo`, are downgraded to `info`. Scores are 0-10, and a score below 6 fails that check. Only `error`/`critical` issues block |
-| **Repair** (`repair.py`) | `RepairOutput` (`ShotPatch`, `StoryFieldPatch`) | Receives a `RepairRequest` naming the target shots and allowed story fields. Patches are applied field by field. Only the targets are re-planned. Every other shot is verified unchanged with `stable_hash`, and an integrity error is raised otherwise |
+| **Repair** (`repair.py`) | `RepairOutput` (`ShotPatch`, `StoryFieldPatch`) | Receives a `RepairRequest` naming the target shots and allowed story fields. Patches are applied field by field. Only the targets are re-planned. Every other shot is verified unchanged with `stable_hash`, and an integrity error is raised otherwise. Narration patches are rejected (the original shot narration is kept, other fields still apply) when the joined narration would lose the "In this" opening or gain a storyteller check error it did not have (banned phrases, stock final lines, a comforting ending, the word band) |
 
 The critic/repair loop runs at most `MAX_CRITIC_REPAIR_ITERATIONS = 2` times. Issues that remain afterwards are
 reported as warnings.
@@ -228,7 +229,10 @@ with stable issue codes. It covers:
 - supported values and assets
 - transform ranges and camera transforms
 - caption length and timing
-- narration word count and coverage
+- narration word count and coverage. `word_count` is an error but not repairable: the storyteller stage owns the
+  band, so the storyboard repair agent never lengthens or shortens the reviewed narration. A narration that does not
+  start with "In this" is reported as the warning `missing_in_this_opening` (only a hand-written `--from-spec`
+  project can reach that state)
 - story completeness: required beats (hook, rule, escalation, ending) in order, hook within 2 s, rule visualized,
   non-silent ending. A twist is optional. When one exists, `twist_timing` warns if it starts outside the final 20%
   of the runtime. A last line that does not echo the first is not flagged; a deliberate echo of the opening is
