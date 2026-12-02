@@ -86,6 +86,13 @@ figcaption b { display: block; color: var(--gold-hi); font-family: var(--mono); 
 .fix strong { color: var(--ink); }
 
 pre { margin: 0; background: rgba(0,0,0,.35); box-shadow: inset 3px 3px 0 rgba(0,0,0,.45); padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: .88rem; line-height: 1.6; color: var(--ink); }
+.run { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: run; }
+.run li { counter-increment: run; display: grid; grid-template-columns: 34px 1fr; gap: 4px 12px; align-items: start; }
+.run li::before { content: counter(run); grid-row: 1 / 3; font-family: var(--pixel); font-size: 1rem; text-align: center; padding: 3px 0; border: 2px solid var(--edge); background: var(--stone); color: #fff; }
+.run li p { font-size: .92rem; color: var(--dim); }
+.run li > * { min-width: 0; }
+.run pre { padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run .opt { color: var(--faint); font-size: .85rem; }
 .req { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .chip { font-family: var(--pixel); font-size: .85rem; padding: 2px 8px; border: 2px solid var(--edge); background: #4a3f6b; color: #fff; }
 
@@ -147,18 +154,20 @@ footer a { color: var(--dim); }
     <section class="panel">
       <h2>How a video gets made</h2>
       <div class="steps">
-        <div class="step"><span class="blk llm">Writer agent</span><p>Writes the story from your idea.</p></div>
-        <div class="step"><span class="blk llm">Director agent</span><p>Splits it into about 40 shots.</p></div>
-        <div class="step"><span class="blk det">Validators</span><p>Code checks every shot for mistakes.</p></div>
-        <div class="step"><span class="blk llm">Critic agent</span><p>Reviews the whole plan like an editor.</p></div>
-        <div class="step"><span class="blk llm">Repair agent</span><p>Fixes what was flagged, up to 2 tries.</p></div>
+        <div class="step"><span class="blk llm">Storyteller</span><p>Drafts the story from your idea.</p></div>
+        <div class="step"><span class="blk llm">Editor</span><p>Critiques the draft and sends it back for up to 2 rewrites.</p></div>
+        <div class="step"><span class="blk llm">Writer</span><p>Turns the story into structured data: cast, places, the rule.</p></div>
+        <div class="step"><span class="blk llm">Director</span><p>Picks about 40 shots from a fixed menu of cameras and animations.</p></div>
+        <div class="step"><span class="blk det">Validators</span><p>Code checks every shot: coverage, timing, on-screen numbers.</p></div>
+        <div class="step"><span class="blk llm">Critic</span><p>Reviews the whole plan and lists problems.</p></div>
+        <div class="step"><span class="blk llm">Repair</span><p>Fixes only what was flagged, up to 2 rounds.</p></div>
         <div class="step"><span class="blk media">Voice</span><p>A local voice model (Kokoro) reads the script.</p></div>
         <div class="step"><span class="blk media">Render</span><p>Blender builds and films every shot.</p></div>
         <div class="step"><span class="blk media">Mix</span><p>Adds music, sound effects and captions.</p></div>
         <div class="step"><span class="blk det">QA</span><p>Checks the final video and re-renders bad shots.</p></div>
       </div>
       <div class="legend"><span><i style="background:var(--gold)"></i>AI agent</span><span><i style="background:var(--stone)"></i>code checks</span><span><i style="background:var(--grass)"></i>media tools</span></div>
-      <p class="small">Use it from the command line, or from a local web app that shows live progress and lets you cancel.</p>
+      <p class="small">AI agents only choose from menus. Code places every camera, and AI output is never run as code.</p>
     </section>
 
     <section class="panel">
@@ -185,18 +194,14 @@ footer a { color: var(--dim); }
     <section class="panel" id="build">
       <h2>Build it</h2>
       <div class="req"><span class="chip">macOS or Linux</span><span class="chip">Python 3.12+</span><span class="chip">Blender 4.2+</span><span class="chip">FFmpeg</span><span class="chip">Node 22 + pnpm</span></div>
-      <pre><code>git clone https://github.com/hitthemoney/storyforge.git
-cd storyforge
-make setup          # Python venv, dependencies, web UI build
-make voice-setup    # optional: free local Kokoro voice
-cp .env.example .env   # add your HOPSCOTCH_API_KEY
-make doctor         # checks Blender, FFmpeg, voice and the model
-
-# web app
-make web            # then open http://localhost:8000
-
-# or the command line
-.venv/bin/storyforge generate --prompt "In this town, ..." --duration 120</code></pre>
+      <ol class="run">
+        <li><pre><code>git clone https://github.com/hitthemoney/storyforge.git
+cd storyforge</code></pre><p>Get the code.</p></li>
+        <li><pre><code>make setup</code></pre><p>Installs the Python packages and builds the web app. <span class="opt">Add <code>make voice-setup</code> for the free local voice.</span></p></li>
+        <li><pre><code>cp .env.example .env</code></pre><p>Then put your <code>HOPSCOTCH_API_KEY</code> in <code>.env</code>. Run <code>make doctor</code> to check everything.</p></li>
+        <li><pre><code>make web</code></pre><p>Open <code>localhost:8000</code>, type an idea, set the length and press Generate. Progress shows live, and you can cancel.</p></li>
+      </ol>
+      <p class="small">Prefer the terminal? <code>.venv/bin/storyforge generate --prompt "In this town, ..."</code></p>
       <p class="small">Tests run offline with no API key: <code>make test</code>. See the README for every option.</p>
     </section>
 
