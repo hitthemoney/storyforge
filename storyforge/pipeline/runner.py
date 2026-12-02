@@ -18,13 +18,14 @@ TTS; a Hopscotch failure fails the run (there is no silent fallback).
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
@@ -470,6 +471,20 @@ class _StageHandle:
         self.artifact: str | Path | None = None
         self.data: dict[str, object] = {}
         self.artifacts: list[str] = []
+
+
+class _ProviderNoticeHandler(logging.Handler):
+    """Turns provider WARNING logs (retries after a timeout or rate limit) into progress events."""
+
+    def __init__(self, pipeline: Pipeline) -> None:
+        super().__init__(level=logging.WARNING)
+        self.pipeline = pipeline
+
+    def emit(self, record: logging.LogRecord) -> None:
+        with suppress(Exception):  # never let progress reporting break a model call
+            self.pipeline.emitter.emit(
+                self.pipeline.current_stage, StageStatus.PROGRESS, message=sanitize(record.getMessage())
+            )
 
 
 class Pipeline:
@@ -1980,6 +1995,17 @@ class Pipeline:
         return ProjectSpec.model_validate(payload)
 
     def run(self) -> RunOutcome:
+        # Provider retries (timeouts, rate limits) would otherwise only reach stderr, which the web UI shows
+        # after the job ends. Forward them as progress events so a stalled stage explains itself live.
+        handler = _ProviderNoticeHandler(self)
+        provider_logger = logging.getLogger("storyforge.providers")
+        provider_logger.addHandler(handler)
+        try:
+            return self._run()
+        finally:
+            provider_logger.removeHandler(handler)
+
+    def _run(self) -> RunOutcome:
         self._persist_options()
         command = self.options.command
         try:

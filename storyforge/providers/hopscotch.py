@@ -46,6 +46,8 @@ MAX_TOKENS_CEILING = 64000
 TRUNCATION_GROWTH = 1.75
 BACKOFF_BASE_S = 1.0
 BACKOFF_CAP_S = 30.0
+# A request that timed out will usually time out again (the response is simply long), so retry it once only.
+MAX_TIMEOUT_RETRIES = 1
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 
 _SCHEMA_DROP_KEYS = frozenset({"title"})
@@ -282,11 +284,20 @@ class _UsageTotals:
 
 
 class _TransportFailure(Exception):
-    def __init__(self, message: str, *, retryable: bool, status: int | None = None, retry_after: float | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool,
+        status: int | None = None,
+        retry_after: float | None = None,
+        timed_out: bool = False,
+    ):
         super().__init__(message)
         self.retryable = retryable
         self.status = status
         self.retry_after = retry_after
+        self.timed_out = timed_out
 
 
 class HopscotchProvider(LLMProvider):
@@ -356,7 +367,9 @@ class HopscotchProvider(LLMProvider):
         try:
             return self._client.chat.completions.create(**request)
         except openai.APITimeoutError as error:
-            raise _TransportFailure(f"request timed out after {self.config.timeout_s:.0f}s", retryable=True) from error
+            raise _TransportFailure(
+                f"request timed out after {self.config.timeout_s:.0f}s", retryable=True, timed_out=True
+            ) from error
         except openai.APIConnectionError as error:
             raise _TransportFailure(f"connection error: {error}", retryable=True) from error
         except openai.APIStatusError as error:
@@ -400,6 +413,7 @@ class HopscotchProvider(LLMProvider):
         """Send one logical request, retrying transient failures with exponential backoff and jitter."""
         transient_attempt = 0
         adaptations = 0
+        timeouts = 0
         while True:
             counter[0] += 1
             try:
@@ -416,6 +430,15 @@ class HopscotchProvider(LLMProvider):
                             "check that it is valid and that the account has credit or spend limit left."
                         )
                     ) from failure
+                if failure.timed_out:
+                    timeouts += 1
+                    if timeouts > MAX_TIMEOUT_RETRIES:
+                        raise ProviderError(
+                            credentials.sanitize(
+                                f"Hopscotch request failed: {failure} (twice). Raise HOPSCOTCH_TIMEOUT_S if the "
+                                "model needs longer to answer."
+                            )
+                        ) from None
                 if failure.retryable and transient_attempt < self.config.max_retries:
                     delay = self._backoff_delay(transient_attempt, failure.retry_after)
                     transient_attempt += 1

@@ -305,6 +305,26 @@ def test_timeout_is_retried() -> None:
     assert len(sleeps) == 1
 
 
+def test_repeated_timeout_fails_fast_instead_of_burning_every_retry() -> None:
+    # A long response (the director) that times out once will time out again; retrying 4 times wasted ~15 min.
+    recorder = Recorder([httpx.ReadTimeout("timed out") for _ in range(5)])
+    with pytest.raises(ProviderError, match="HOPSCOTCH_TIMEOUT_S"):
+        _generate(_provider(recorder))
+    assert len(recorder.requests) == 2
+
+
+def test_default_timeout_fits_a_long_director_response() -> None:
+    assert StoryForgeConfig().timeout_s >= 600
+
+
+def test_rejected_key_message_does_not_claim_the_key_is_missing() -> None:
+    recorder = Recorder([httpx.Response(401, json={"error": {"message": "bad key"}})])
+    with pytest.raises(ProviderSetupError) as raised:
+        _generate(_provider(recorder))
+    assert "found but refused" in str(raised.value)
+    assert "not found" not in str(raised.value)
+
+
 # -- setup ------------------------------------------------------------------------------
 
 
