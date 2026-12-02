@@ -198,7 +198,7 @@ sanitizer so they never appear in logs, errors or manifests.
 | `HOPSCOTCH_API_KEY` | | Hopscotch key. If it is unset, `private/secrets/API_KEY.txt` is used |
 | `HOPSCOTCH_MODEL` | `anthropic/claude-sonnet-5` | Model for every agent call |
 | `HOPSCOTCH_BASE_URL` | `https://api.hopscotchlabs.ai/v1` | OpenAI-compatible base URL |
-| `HOPSCOTCH_TIMEOUT_S` | `180` | Per-request timeout |
+| `HOPSCOTCH_TIMEOUT_S` | `600` | Per-request timeout |
 | `HOPSCOTCH_MAX_RETRIES` | `4` | Transport retries, with exponential backoff and jitter |
 | `HOPSCOTCH_PRICE_INPUT_PER_MTOK` / `..._OUTPUT_PER_MTOK` | `3.0` / `15.0` | USD per million tokens, used for cost estimates |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL` | | ElevenLabs TTS with stock voices. Preferred when the key is set |

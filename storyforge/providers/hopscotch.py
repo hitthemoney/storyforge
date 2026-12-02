@@ -412,7 +412,8 @@ class HopscotchProvider(LLMProvider):
                 if failure.status in (401, 403):
                     raise ProviderSetupError(
                         credentials.sanitize(
-                            f"Hopscotch rejected the API key (HTTP {failure.status}). " + credentials.SETUP_INSTRUCTIONS
+                            f"Hopscotch rejected the API key (HTTP {failure.status}). The key was found but refused: "
+                            "check that it is valid and that the account has credit or spend limit left."
                         )
                     ) from failure
                 if failure.retryable and transient_attempt < self.config.max_retries:

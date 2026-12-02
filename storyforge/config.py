@@ -11,7 +11,9 @@ from storyforge.credentials import project_root
 
 DEFAULT_MODEL = "anthropic/claude-sonnet-5"
 DEFAULT_BASE_URL = "https://api.hopscotchlabs.ai/v1"
-DEFAULT_TIMEOUT_S = 180.0
+# The director writes ~40 shots in one response (often 3-5 min); a shorter timeout makes every attempt
+# time out and retry, wasting ~15 min before the run fails.
+DEFAULT_TIMEOUT_S = 600.0
 DEFAULT_MAX_RETRIES = 4
 
 BLENDER_CANDIDATES = [
