@@ -21,6 +21,7 @@ from storyforge.providers.hopscotch import (
     extract_json_text,
     hopscotch_json_schema,
     response_format_for,
+    streaming_enabled,
 )
 
 FAKE_KEY = "hs-test-FAKEKEY-abcdef0123456789"
@@ -67,13 +68,52 @@ def fake_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
 
 
-def _provider(recorder: Recorder, sleeps: list[float] | None = None, **config_overrides: object) -> HopscotchProvider:
+def _provider(
+    recorder: Recorder, sleeps: list[float] | None = None, *, stream: bool = False, **config_overrides: object
+) -> HopscotchProvider:
     config = StoryForgeConfig(
         model="anthropic/claude-sonnet-5", base_url=BASE_URL, timeout_s=5.0, max_retries=3, **config_overrides
     )
     client = httpx.Client(transport=httpx.MockTransport(recorder))
     record = sleeps if sleeps is not None else []
-    return HopscotchProvider(config, http_client=client, sleep=record.append)
+    return HopscotchProvider(config, http_client=client, sleep=record.append, stream=stream)
+
+
+def _sse(
+    content: str, *, finish_reason: str = "stop", usage: dict | None = None, pieces: int = 3, error: bool = False
+) -> httpx.Response:
+    """A streamed chat completion: the content split over several chunks, then a usage chunk."""
+    step = max(1, len(content) // pieces)
+    chunks = [content[i : i + step] for i in range(0, len(content), step)] or [""]
+    lines = []
+    for index, piece in enumerate(chunks):
+        last = index == len(chunks) - 1
+        lines.append(
+            {
+                "id": "chatcmpl-test",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "anthropic/claude-sonnet-5",
+                "choices": [
+                    {"index": 0, "delta": {"content": piece}, "finish_reason": finish_reason if last else None}
+                ],
+            }
+        )
+    if error:
+        lines.append({"error": {"message": "upstream stream reset", "type": "server_error"}})
+    else:
+        lines.append(
+            {
+                "id": "chatcmpl-test",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "anthropic/claude-sonnet-5",
+                "choices": [],
+                "usage": usage or {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            }
+        )
+    body = "".join(f"data: {json.dumps(line)}\n\n" for line in lines) + ("" if error else "data: [DONE]\n\n")
+    return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
 
 
 def _generate(provider: HopscotchProvider):
@@ -376,3 +416,62 @@ def test_truncated_response_retries_with_larger_budget() -> None:
         assert len(messages) == 3
         assert all(message["role"] != "assistant" for message in messages)
         assert "cut off" in messages[-1]["content"]
+
+
+# -- streaming -------------------------------------------------------------------
+
+
+def test_streaming_is_on_by_default_and_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HOPSCOTCH_STREAM", raising=False)
+    assert streaming_enabled()
+    for value in ("0", "false", "No", "off"):
+        monkeypatch.setenv("HOPSCOTCH_STREAM", value)
+        assert not streaming_enabled()
+    monkeypatch.setenv("HOPSCOTCH_STREAM", "1")
+    assert streaming_enabled()
+
+
+def test_streamed_response_is_assembled_validated_and_counted() -> None:
+    recorder = Recorder([_sse('{"message": "hello there", "count": 2}', pieces=5)])
+    result = _generate(_provider(recorder, stream=True))
+    assert result.value == Greeting(message="hello there", count=2)
+    assert recorder.requests[0]["stream"] is True
+    assert recorder.requests[0]["stream_options"] == {"include_usage": True}
+    assert result.call.prompt_tokens == 100
+    assert result.call.completion_tokens == 20
+
+
+def test_streamed_truncation_retries_with_larger_budget() -> None:
+    recorder = Recorder(
+        [
+            _sse('{"message": "hel', finish_reason="length"),
+            _sse('{"message": "hello", "count": 1}'),
+        ]
+    )
+    result = _generate(_provider(recorder, stream=True))
+    assert result.value.count == 1
+    assert recorder.requests[1]["max_tokens"] > recorder.requests[0]["max_tokens"]
+
+
+def test_interrupted_stream_is_retried() -> None:
+    sleeps: list[float] = []
+    recorder = Recorder(
+        [
+            _sse('{"message": "hello", "count": 1}', error=True),
+            _sse('{"message": "hello", "count": 1}'),
+        ]
+    )
+    result = _generate(_provider(recorder, sleeps, stream=True))
+    assert result.value.count == 1
+    assert len(recorder.requests) == 2
+    assert len(sleeps) == 1
+
+
+def test_rejected_key_reports_the_response_body_without_the_key() -> None:
+    recorder = Recorder([httpx.Response(401, json={"error": {"message": f"spend limit reached for {FAKE_KEY}"}})])
+    with pytest.raises(ProviderSetupError) as raised:
+        _generate(_provider(recorder, stream=True))
+    message = str(raised.value)
+    assert "HTTP 401" in message
+    assert "spend limit reached" in message
+    assert FAKE_KEY not in message

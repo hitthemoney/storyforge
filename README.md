@@ -263,6 +263,7 @@ sanitizer so they never appear in logs, errors or manifests.
 | `HOPSCOTCH_BASE_URL` | `https://api.hopscotchlabs.ai/v1` | OpenAI-compatible base URL |
 | `HOPSCOTCH_TIMEOUT_S` | `600` | Per-request timeout |
 | `HOPSCOTCH_MAX_RETRIES` | `4` | Transport retries, with exponential backoff and jitter |
+| `HOPSCOTCH_STREAM` | `1` | Stream responses. Hopscotch cuts off a non-streamed request after about 300 s and answers it with HTTP 401, which the director's long storyboard call hits. `0` sends plain requests |
 | `HOPSCOTCH_PRICE_INPUT_PER_MTOK` / `..._OUTPUT_PER_MTOK` | `3.0` / `15.0` | USD per million tokens, used for cost estimates |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL` | | ElevenLabs TTS with stock voices. Preferred when the key is set |
 | `STORYFORGE_TTS_URL`, `STORYFORGE_TTS_API_KEY`, `STORYFORGE_TTS_MODEL`, `STORYFORGE_TTS_VOICE` | model `kokoro`, narrator matched to the protagonist | OpenAI-compatible TTS (`POST {url}/audio/speech`), e.g. a local Kokoro server |
@@ -462,6 +463,7 @@ docs/                  architecture, voice and pacing, engine decision, evaluati
 | `StoryForge is not installed in .venv yet` | Run `make setup` first |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | `apps/web/package.json` was changed without updating the lockfile. Run `cd apps/web && pnpm install`, then `make setup` |
 | `make test` fails with `ffmpeg was not found` | The audio and video tests need FFmpeg and ffprobe. Install FFmpeg (see [Prerequisites](#prerequisites)). The tests do not read `.env`, so with a keg-only `ffmpeg-full` export `FFMPEG_PATH`/`FFPROBE_PATH` in your shell or put its `bin` on `PATH` |
+| `Hopscotch rejected the API key (HTTP 401)` about 5 minutes into a stage (usually the director) | Hopscotch ends non-streamed requests after about 300 s with a 401, even with a valid key. Make sure `HOPSCOTCH_STREAM` is not set to `0` (streaming is the default), then press Resume. If it fails at once instead, check the key and the account's credit or spend limit. The error now includes Hopscotch's own response |
 | `Hopscotch API key not found` | Set `HOPSCOTCH_API_KEY` or put the key on the first line of `private/secrets/API_KEY.txt` |
 | `renderer 'voxel' is unavailable` | Install Blender 4.2+ or set `BLENDER_PATH` |
 | doctor reports `missing filters: ass` | Your FFmpeg lacks libass. On macOS: `brew install ffmpeg-full`, then set `FFMPEG_PATH` and `FFPROBE_PATH` in `.env` (see [Prerequisites](#prerequisites)). On Debian/Ubuntu the `ffmpeg` package already has it |

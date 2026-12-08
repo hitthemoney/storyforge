@@ -18,10 +18,12 @@ import copy
 import hashlib
 import json
 import logging
+import os
 import random
 import re
 import time
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -48,6 +50,13 @@ BACKOFF_BASE_S = 1.0
 BACKOFF_CAP_S = 30.0
 # A request that timed out will usually time out again (the response is simply long), so retry it once only.
 MAX_TIMEOUT_RETRIES = 1
+
+
+def streaming_enabled() -> bool:
+    """HOPSCOTCH_STREAM (default on); 0/false/no/off sends plain, non-streamed requests."""
+    return os.environ.get("HOPSCOTCH_STREAM", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 
 _SCHEMA_DROP_KEYS = frozenset({"title"})
@@ -313,6 +322,7 @@ class HopscotchProvider(LLMProvider):
         http_client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         key_search_dirs: list[Any] | None = None,
+        stream: bool | None = None,
     ) -> None:
         super().__init__(config.model)
         self.config = config
@@ -328,6 +338,9 @@ class HopscotchProvider(LLMProvider):
         self._send_temperature = True
         self._use_response_format = True
         self._schema_rejected: set[str] = set()
+        # Streaming keeps tokens flowing on long calls (the director writes ~40 shots in one response):
+        # Hopscotch cuts a non-streamed request off after about 300 s and answers it with HTTP 401.
+        self._stream = stream if stream is not None else streaming_enabled()
         self._client = openai.OpenAI(
             api_key=secret.reveal(),
             base_url=config.base_url,
@@ -363,8 +376,30 @@ class HopscotchProvider(LLMProvider):
         except ValueError:
             return None
 
+    def _stream_once(self, request: dict[str, Any]) -> Any:
+        """Send ``request`` as a stream and assemble a response shaped like a non-streamed completion."""
+        stream = self._client.chat.completions.create(**request, stream=True, stream_options={"include_usage": True})
+        parts: list[str] = []
+        finish_reason: str | None = None
+        usage: Any = None
+        with stream:
+            for chunk in stream:
+                if getattr(chunk, "usage", None) is not None:
+                    usage = chunk.usage
+                for choice in getattr(chunk, "choices", None) or []:
+                    delta = getattr(choice, "delta", None)
+                    text = getattr(delta, "content", None)
+                    if text:
+                        parts.append(text)
+                    if getattr(choice, "finish_reason", None):
+                        finish_reason = choice.finish_reason
+        message = SimpleNamespace(content="".join(parts))
+        return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)], usage=usage)
+
     def _request_once(self, request: dict[str, Any]) -> Any:
         try:
+            if self._stream:
+                return self._stream_once(request)
             return self._client.chat.completions.create(**request)
         except openai.APITimeoutError as error:
             raise _TransportFailure(
@@ -385,6 +420,9 @@ class HopscotchProvider(LLMProvider):
                 status=status,
                 retry_after=self._retry_after(error),
             ) from error
+        except (openai.APIError, httpx.TransportError) as error:
+            # A stream that breaks part-way (an error event or a dropped connection) is worth a retry.
+            raise _TransportFailure(f"stream interrupted: {error}", retryable=True) from error
 
     def _adapt_to_rejection(self, failure: _TransportFailure, request: dict[str, Any]) -> bool:
         """Drop an optional parameter the endpoint rejected (400/422). Returns True when the request changed."""
@@ -427,7 +465,8 @@ class HopscotchProvider(LLMProvider):
                     raise ProviderSetupError(
                         credentials.sanitize(
                             f"Hopscotch rejected the API key (HTTP {failure.status}). The key was found but refused: "
-                            "check that it is valid and that the account has credit or spend limit left."
+                            "check that it is valid and that the account has credit or spend limit left. "
+                            f"Response: {failure}"
                         )
                     ) from failure
                 if failure.timed_out:
