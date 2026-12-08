@@ -19,6 +19,7 @@ from storyforge.agents.director import (
     keep_protagonist_number,
     limit_shot_words,
     merge_micro_shots,
+    merge_mid_sentence_cuts,
     normalize_storyboard,
     preferred_shot_range,
     run_director,
@@ -548,3 +549,20 @@ def test_dash_attached_dangling_word_is_not_a_slice_end() -> None:
     ]
     first, _second = split_tokens(tokens, [7.0, 7.0])
     assert first[-1] != "moved—a"
+
+
+def test_mid_sentence_cut_is_merged_into_one_clip(story: StorySpec) -> None:
+    shots = [
+        _shot("Counting down the steps a person has left", ["ivy"]),
+        _shot("to take before they die.", ["ivy"]),
+        _shot("She looked away.", ["ivy"]),
+    ]
+    merged, notes = merge_mid_sentence_cuts(shots, low=1)
+    assert notes
+    assert [shot.narration for shot in merged] == [
+        "Counting down the steps a person has left to take before they die.",
+        "She looked away.",
+    ]
+    # Never below the minimum shot count, and never past the word limit.
+    assert merge_mid_sentence_cuts(shots, low=3)[0] == shots
+    assert merge_mid_sentence_cuts(shots, low=1, max_words=10)[0] == shots

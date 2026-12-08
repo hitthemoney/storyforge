@@ -807,6 +807,13 @@ These notes adapt the directive to the StoryForge pipeline. They never override 
 
 - One narrator voice reads the narration while simple, toy-like cube characters act it out in a quiet voxel world
   (not any real game). Write only what a listener needs; the studio adds the pictures.
+- Every physical moment the narration describes will be acted out literally, so describe only what the cube
+  actors can do: stand, walk, run, sit, turn, look around, point, wave, reach, hug, recoil, fall, cry, cheer,
+  show fear, anger, sadness or surprise. They cannot lie down, sleep in a bed, eat, drive, write, open doors or
+  hold objects. Instead of "she lay in a hospital bed", write "she sat by the hospital window"; instead of "he
+  opened the letter", write "he stared at the letter".
+- Keep sentences short and speakable: one image or action per sentence, mostly under 14 words, so each shot can
+  hold a whole sentence.
 - Never invent proper nouns for places ("Millbrook", "Elm Street", "Ravenwood Lake"). Use generic places such as
   "the town", "the school", "the river", "the house at the end of the road".
 - Refer to people mostly by role. Use a character's name only where a role would be ambiguous, and at most two or
@@ -1051,7 +1058,9 @@ Hard rules:
 1. Cover the ENTIRE narration, in order, with no gaps, no repeats and no rewording. Each shot's "narration" is an
    exact, contiguous slice of the story narration (copy it character for character). Joining every shot's narration
    with single spaces must reproduce the full narration exactly.
-2. Cut on sentence boundaries first, then clause boundaries (commas, dashes, semicolons). Never end a shot's
+2. Each shot is voiced as its own audio clip, so a cut inside a phrase sounds like the sentence was cut off.
+   Prefer one whole sentence per shot; cut a sentence only at a comma, dash or semicolon. Cut on sentence
+   boundaries first, then clause boundaries (commas, dashes, semicolons). Never end a shot's
    narration on a dangling word ("at", "a", "the", "and", "of", "to", "in", "on", "for", "with", "but", "or").
    Each shot carries the number of narration words given in the requirements. Avoid micro-shots of 1-3 words:
    merge them with a neighbouring shot instead. When a sentence is longer than the per-shot cap and has no comma,
@@ -1077,7 +1086,10 @@ Hard rules:
     the narration explains; when the line is reflection ("I knew then..."), show the action that knowledge leads to
     or what the protagonist is looking at. Narration may hand off to a short dialogue line (rule 12) when a
     character speaks inside the scene.
-4. Show what the narration says. The description and the actions must visibly depict that shot's narration. Every
+4. Show what the narration says. The description and the actions must visibly depict that shot's narration.
+   Match the body to the words: someone "sitting", "in bed" or "resting" uses "sit"; "collapsed" or "fell" uses
+   "fall"; "ran" uses "run"; "hugged" uses "hug". Never leave a character standing idle when the line says
+   they are doing something else. Every
    character NAMED in a shot's narration who is physically there must be in that shot's actions; if they are not
    visible (a memory, someone far away), the description must say why. If the narration mentions the rule (a number,
    a glow), use an overlay to show it above the right actor.

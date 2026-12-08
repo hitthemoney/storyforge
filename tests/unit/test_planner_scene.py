@@ -22,11 +22,13 @@ from storyforge.models.specs import (
     count_words,
 )
 from storyforge.pipeline.planner import (
+    BOUNDARY_TAIL_FACTOR,
     DEFAULT_FPS,
     MIN_ACTOR_SEPARATION,
     build_scene,
     chunk_caption_text,
     draft_from_shot,
+    narration_boundary,
     plan_blocking,
     plan_shot,
     retime_scene,
@@ -192,7 +194,10 @@ def test_retime_fits_spoken_audio(scene: SceneSpec) -> None:
     spoken = {shot.id: round(1.0 + 0.2 * (index % 5), 3) for index, shot in enumerate(scene.shots)}
     retimed = retime_scene(scene, spoken, target_duration_s=120)
     for shot in retimed.shots:
-        assert shot.duration_s >= spoken[shot.id] + GAPS_S - 1 / DEFAULT_FPS
+        tail = NARRATION_TAIL_S * (
+            1.0 if shot is retimed.shots[-1] else BOUNDARY_TAIL_FACTOR[narration_boundary(shot.narration)]
+        )
+        assert shot.duration_s >= spoken[shot.id] + NARRATION_LEAD_IN_S + tail - 1 / DEFAULT_FPS
         limit = MAX_FINAL_SHOT_DURATION_S if shot is retimed.shots[-1] else MAX_SHOT_DURATION_S
         assert MIN_SHOT_DURATION_S <= shot.duration_s <= limit
         for cue in shot.sound_cues:
@@ -209,7 +214,7 @@ def test_retime_does_not_shrink_long_narration(scene: SceneSpec) -> None:
     spoken = {shot.id: 4.5 for shot in scene.shots}
     retimed = retime_scene(scene, spoken, target_duration_s=90)
     # Speech is never cut or rushed: every shot keeps spoken + lead-in + the full tail.
-    assert all(shot.duration_s >= 4.5 + GAPS_S - 1e-6 for shot in retimed.shots)
+    assert all(shot.duration_s >= 4.5 + NARRATION_LEAD_IN_S - 1e-6 for shot in retimed.shots)
     assert retimed.shots[-1].duration_s >= 4.5 + GAPS_S + FINAL_HOLD_S - 1e-6
     assert retimed.total_duration() > 90
 
@@ -219,8 +224,8 @@ def test_retime_never_compresses_to_hit_the_target(scene: SceneSpec) -> None:
     spoken = {shot.id: 3.0 for shot in scene.shots}
     roomy = retime_scene(scene, spoken, target_duration_s=count * 4.5)
     tight = retime_scene(scene, spoken, target_duration_s=count * 3.0)
-    assert all(shot.duration_s >= 3.0 + GAPS_S - 1e-6 for shot in roomy.shots[:-1])
-    assert all(shot.duration_s >= 3.0 + GAPS_S - 1e-6 for shot in tight.shots[:-1])
+    assert all(shot.duration_s >= 3.0 + NARRATION_LEAD_IN_S - 1e-6 for shot in roomy.shots[:-1])
+    assert all(shot.duration_s >= 3.0 + NARRATION_LEAD_IN_S - 1e-6 for shot in tight.shots[:-1])
     # The ending keeps its full hold even when the story overruns its target.
     assert tight.shots[-1].duration_s >= 3.0 + GAPS_S + FINAL_HOLD_S - 1e-6
     assert tight.total_duration() > count * 3.0
@@ -265,3 +270,22 @@ def test_retime_scales_sound_cues(scene: SceneSpec) -> None:
     assert retimed.sound_cues[0].offset_s == pytest.approx(
         min(shot.sound_cues[0].offset_s * ratio, retimed.duration_s - 0.05), abs=1e-3
     )
+
+
+def test_retime_adds_no_silence_inside_a_sentence(scene: SceneSpec) -> None:
+    shots = list(scene.shots)
+    shots[0] = shots[0].model_copy(update={"narration": "In this town the number above a person has left"})
+    shots[1] = shots[1].model_copy(update={"narration": "to take before they die."})
+    spoken = {shot.id: 2.0 for shot in shots}
+    retimed = retime_scene(scene.model_copy(update={"shots": shots}), spoken, target_duration_s=200)
+    # Padding toward a long target only lands on sentence ends: the mid-sentence shot keeps its speech length.
+    assert retimed.shots[0].duration_s <= 2.0 + NARRATION_LEAD_IN_S + 1 / DEFAULT_FPS + 1e-6
+    assert retimed.shots[1].duration_s > retimed.shots[0].duration_s
+
+
+def test_narration_boundary_kinds() -> None:
+    assert narration_boundary("She stopped.") == "sentence"
+    assert narration_boundary('"Run!"') == "sentence"
+    assert narration_boundary("and then,") == "clause"
+    assert narration_boundary("watching it fall —") == "clause"
+    assert narration_boundary("a person has left") == "mid"

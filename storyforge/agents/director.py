@@ -679,6 +679,38 @@ def smooth_boundaries(
     return result, notes
 
 
+MID_SENTENCE_MERGE_MAX_WORDS = 16
+"""Two shots split mid-phrase merge when together they carry at most this many spoken words (~6 s)."""
+
+
+def merge_mid_sentence_cuts(
+    shots: list[ShotDraft], low: int, max_words: int = MID_SENTENCE_MERGE_MAX_WORDS
+) -> tuple[list[ShotDraft], list[str]]:
+    """Merge a shot into the next one when it still ends mid-phrase after ``smooth_boundaries``.
+
+    Each shot's narration is voiced as its own clip, so a cut inside a phrase ("a person has
+    left | to take before they die") sounds like a sentence cut off. Merging keeps the phrase in
+    one clip. Never drops below ``low`` shots or past ``max_words``; narration stays exact.
+    """
+    result = list(shots)
+    notes: list[str] = []
+    index = 0
+    while index < len(result) - 1 and len(result) > low:
+        first, second = result[index], result[index + 1]
+        tokens = first.narration.split()
+        if (
+            tokens
+            and second.narration.split()
+            and boundary_penalty(tokens[-1]) > CLAUSE_BOUNDARY_PENALTY
+            and _shot_words(first) + _shot_words(second) <= max_words
+        ):
+            result[index : index + 2] = [merge_shots(first, second, second_is_last=index + 1 == len(result) - 1)]
+            notes.append(f"merged shots {index + 1}-{index + 2} so a phrase is not cut mid-sentence")
+            continue
+        index += 1
+    return result, notes
+
+
 # ---------------------------------------------------------------------------
 # References and beats
 # ---------------------------------------------------------------------------
@@ -1214,6 +1246,7 @@ def normalize_storyboard(
         lambda items: merge_micro_shots(items, preferred_low, preferred_high),
         lambda items: limit_shot_words(items, high),
         smooth_boundaries,
+        lambda items: merge_mid_sentence_cuts(items, low),
         lambda items: ensure_hook_character(story, items),
         lambda items: ensure_named_characters(story, items),
         lambda items: ensure_protagonist_presence(story, items),

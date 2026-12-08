@@ -58,7 +58,7 @@ PROVISIONAL_LEAD_IN_S = NARRATION_LEAD_IN_S
 PROVISIONAL_TAIL_S = NARRATION_TAIL_S
 MIN_SCALE = 0.85
 MAX_SCALE = 1.25
-MAX_PAD_SCALE = 1.4
+MAX_PAD_SCALE = 1.15
 CAPTION_TARGET_WORDS = 5
 CAPTION_MIN_WORDS = 3
 
@@ -567,16 +567,40 @@ def build_scene(story: StorySpec, draft: StoryboardDraft, *, duration_s: float, 
 # ---------------------------------------------------------------------------
 
 
-def _distribute_padding(durations: list[float], target: float, max_scale: float) -> list[float]:
+SENTENCE_BOUNDARY = "sentence"
+CLAUSE_BOUNDARY = "clause"
+MID_BOUNDARY = "mid"
+BOUNDARY_TAIL_FACTOR = {SENTENCE_BOUNDARY: 1.0, CLAUSE_BOUNDARY: 0.5, MID_BOUNDARY: 0.0}
+_SENTENCE_TAIL_RE = re.compile(r"[.!?…][\"'”’)\]]*$")
+_CLAUSE_TAIL_RE = re.compile(r"[,;:—–-][\"'”’)\]]*$")
+
+
+def narration_boundary(narration: str) -> str:
+    """How a shot's narration ends: a full sentence, a clause (comma, dash, colon) or mid-phrase."""
+    text = narration.strip()
+    if not text or _SENTENCE_TAIL_RE.search(text):
+        return SENTENCE_BOUNDARY
+    if _CLAUSE_TAIL_RE.search(text):
+        return CLAUSE_BOUNDARY
+    return MID_BOUNDARY
+
+
+def _distribute_padding(
+    durations: list[float], target: float, max_scale: float, growable: list[bool] | None = None
+) -> list[float]:
     """Grow durations proportionally toward ``target`` without exceeding the shot cap or ``max_scale``.
 
     Non-final shots never grow past MAX_SHOT_DURATION_S (the ~3-3.5 s cut rhythm); the final shot
-    may grow to MAX_FINAL_SHOT_DURATION_S. A shot already longer than its cap is left as is.
+    may grow to MAX_FINAL_SHOT_DURATION_S. A shot already longer than its cap is left as is. Shots
+    whose ``growable`` flag is False (they end mid-sentence) never grow, so no silence is added
+    inside a sentence.
     """
     result = list(durations)
     last = len(durations) - 1
     caps = [
-        max(value, min(MAX_FINAL_SHOT_DURATION_S if index == last else MAX_SHOT_DURATION_S, value * max_scale))
+        value
+        if growable is not None and not growable[index]
+        else max(value, min(MAX_FINAL_SHOT_DURATION_S if index == last else MAX_SHOT_DURATION_S, value * max_scale))
         for index, value in enumerate(durations)
     ]
     for _ in range(8):
@@ -615,13 +639,17 @@ def retime_scene(
     offsets and provisional caption times are scaled with their shot. Deterministic.
     """
     base: list[float] = []
+    growable: list[bool] = []
     for index, shot in enumerate(scene.shots):
         spoken = max(0.0, spoken_durations.get(shot.id, 0.0))
+        is_final = index == len(scene.shots) - 1
+        boundary = SENTENCE_BOUNDARY if is_final else narration_boundary(shot.narration)
+        growable.append(boundary == SENTENCE_BOUNDARY)
         if spoken > 0:
-            required = spoken + lead_in_s + tail_s
+            # Only a sentence end pauses: a cut inside a sentence carries straight into the next shot.
+            required = spoken + lead_in_s + BOUNDARY_TAIL_FACTOR[boundary] * tail_s
         else:
             required = min(shot.duration_s, 3.0)
-        is_final = index == len(scene.shots) - 1
         if is_final:
             required += final_hold_s
         elif required > MAX_SHOT_DURATION_S:
@@ -641,7 +669,7 @@ def retime_scene(
                 MAX_FINAL_SHOT_DURATION_S,
             )
         base.append(_clamp(required, MIN_SHOT_DURATION_S, MAX_FINAL_SHOT_DURATION_S))
-    padded = _distribute_padding(base, target_duration_s, MAX_PAD_SCALE)
+    padded = _distribute_padding(base, target_duration_s, MAX_PAD_SCALE, growable)
     shots: list[ShotSpec] = []
     for shot, value in zip(scene.shots, padded, strict=True):
         new_duration = _frame_ceil(value, fps)
