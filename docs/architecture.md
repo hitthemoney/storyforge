@@ -314,7 +314,7 @@ unless every shot renders.
 | `animation.py` | 21 keyframed clips as continuous pose functions plus secondary motion (breathing, sway). A ground solver keeps feet planted |
 | `environments.py` | Classroom, bedroom, town street, forest, town plaza, store, hospital and custom room. The acting area stays clear of props. Interiors extend into a "hall" so reverse angles never show a void |
 | `props.py` | Doors, desks, chairs, beds, trees, signs, streetlights, shelves, counters and more, merged into a few meshes (`VoxelBatch`) |
-| `overlays.py` | Diegetic 3D overlays: billboarded extruded emissive text with an outline shell (floating numbers), voxel pixel-art icons, rule-glow halos, sparkles and shatter. Animated with keyframed scale only, for determinism |
+| `overlays.py` | Diegetic 3D overlays: billboarded extruded emissive text with an outline shell (floating numbers), voxel pixel-art icons, rule-glow halos, sparkles, shatter, and shadow doubles (a dark, alpha-blended copy of an actor beside it that plays a clip or mirrors the actor 0.5 s ahead). Animated with keyframes only (scale, material alpha), for determinism |
 | `cameras.py` | Per-frame camera path per preset: eased dolly, orbit arc, tracking, whip reveal, subtle drift on static presets. Seeded handheld shake, selective depth of field on the focus actor's head, and a settle on the final shot |
 | `lighting.py` | Soft key/fill/rim rig rotated around the subject, interior bounce or exterior sun, gradient sky world, optional low-density volumetrics for night and suspense, AgX looks per mood |
 | `render_settings.py` | Eevee settings (see below) |

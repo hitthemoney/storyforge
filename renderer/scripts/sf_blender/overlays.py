@@ -21,6 +21,7 @@ background renders are fully deterministic.
 from __future__ import annotations
 
 import colorsys
+import contextlib
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +29,7 @@ from typing import Any
 import bpy
 from mathutils import Vector
 
+from sf_blender import animation, characters
 from sf_blender.cameras import ActorTrack, CameraPath
 from sf_blender.common import add_empty, hex_to_linear_rgba, make_material, seeded_random
 
@@ -61,6 +63,17 @@ SAFE_TOP = 0.12
 SAFE_LEFT = 0.08
 SAFE_RIGHT = 0.92
 HIDDEN_SCALE = 0.0001
+# Shadow double: a near-black, see-through copy of the actor, beside and slightly behind it.
+SHADOW_DOUBLE_HEX = "#07060b"
+# Linear coverage: 0.75 passes 25 % of the light, which after the display transform reads as about half see-through.
+SHADOW_DOUBLE_ALPHA = 0.75
+SHADOW_DOUBLE_SIDE_WIDTHS = 1.15  # lateral offset in torso widths (center to center): peeks out beside the actor
+SHADOW_DOUBLE_MIN_SIDE = 0.3  # meters, lower bound of that offset
+SHADOW_DOUBLE_BEHIND = 0.2  # meters behind the actor (along its back)
+SHADOW_DOUBLE_LEAD_S = 0.5  # a mirroring double plays the actor's action this far ahead
+SHADOW_DOUBLE_TRAVEL = 1.2  # meters a walk/run double covers when the actor itself stays put
+SHADOW_DOUBLE_FADE_FRAMES = 6
+SHADOW_SIDE_TIE = 0.03  # summed screen-center gain below which the sides count as equal
 
 # Voxel pixel art for every OverlayIcon. '#': overlay color, 'w': white, 'o': dark.
 ICON_PATTERNS: dict[str, list[str]] = {
@@ -1077,6 +1090,158 @@ def _sparkles(
     return OverlayBuild(name, "sparkles", overlay.get("actor_id"), frame_start, frame_end, objects)
 
 
+# ---------------------------------------------------------------------------
+# Shadow double
+# ---------------------------------------------------------------------------
+
+
+def _shadow_material(name: str) -> Any:
+    """Near-black, see-through, matte material: alpha blended, no emission, casts no shadow."""
+    material = bpy.data.materials.new(name=name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    bsdf = nodes.get("Principled BSDF")
+    if bsdf is None:
+        bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+        output = nodes.get("Material Output") or nodes.new("ShaderNodeOutputMaterial")
+        material.node_tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
+    bsdf.inputs["Base Color"].default_value = hex_to_linear_rgba(SHADOW_DOUBLE_HEX)
+    bsdf.inputs["Roughness"].default_value = 1.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.0
+    bsdf.inputs["Alpha"].default_value = SHADOW_DOUBLE_ALPHA
+    material.diffuse_color = hex_to_linear_rgba(SHADOW_DOUBLE_HEX, SHADOW_DOUBLE_ALPHA)
+    if hasattr(material, "surface_render_method"):  # Eevee Next (Blender 4.2+)
+        material.surface_render_method = "BLENDED"
+    for attribute, value in (("blend_method", "BLEND"), ("shadow_method", "NONE")):  # Eevee Legacy
+        if hasattr(material, attribute):
+            with contextlib.suppress(TypeError, ValueError):
+                setattr(material, attribute, value)
+    # One translucent layer per box: back faces are culled so each part darkens the scene once. Transparency
+    # overlap stays ON: with it off Eevee's per-object depth prepass hides most of the beveled torso and head.
+    material.use_backface_culling = True
+    for attribute in ("use_transparency_overlap", "show_transparent_back"):
+        if hasattr(material, attribute):
+            setattr(material, attribute, True)
+    return material
+
+
+def _rotated(x: float, y: float, degrees: float) -> tuple[float, float]:
+    angle = math.radians(degrees)
+    return (x * math.cos(angle) - y * math.sin(angle), x * math.sin(angle) + y * math.cos(angle))
+
+
+def _shadow_side(path: CameraPath, track: ActorTrack, rotation_deg: float, half_height: float) -> float:
+    """+1 or -1: the side of the actor (its local +X or -X) that keeps the double nearer the frame center."""
+    side = Vector((*_rotated(1.0, 0.0, rotation_deg), 0.0))
+    score = 0.0
+    count = len(track.root)
+    for index in sorted({0, (count - 1) // 2, count - 1}):
+        center = Vector(track.root[index]) + Vector((0.0, 0.0, half_height))
+        u_minus = project(path, index, center - side * 0.4)[0]
+        u_plus = project(path, index, center + side * 0.4)[0]
+        score += abs(u_minus - 0.5) - abs(u_plus - 0.5)
+    # A centered actor ties (up to rounding noise): default to its +X side (screen-right when facing the camera).
+    return 1.0 if score >= -SHADOW_SIDE_TIE else -1.0
+
+
+def _offset_transform(transform: dict[str, Any], dx: float, dy: float) -> dict[str, Any]:
+    moved = dict(transform)
+    moved["x"] = float(transform.get("x", 0.0)) + dx
+    moved["y"] = float(transform.get("y", 0.0)) + dy
+    moved["z"] = 0.0
+    return moved
+
+
+def _shadow_double(
+    name: str,
+    overlay_index: int,
+    overlay: dict[str, Any],
+    shot: dict[str, Any],
+    spec: dict[str, Any],
+    track: ActorTrack,
+    path: CameraPath,
+    frame_count: int,
+    fps: int,
+    seed: int,
+    collection: Any,
+) -> OverlayBuild:
+    """A dark, translucent copy of the actor beside and slightly behind it, performing a clip.
+
+    With no ``clip`` the double mirrors the actor's own action ``SHADOW_DOUBLE_LEAD_S`` ahead in time, so it
+    visibly does what the actor is about to do. It stands on the floor (a seated actor's double sits on the floor).
+    """
+    actor_id = str(overlay["actor_id"])
+    frame_start, frame_end = _window(overlay, frame_count)
+    action = next((item for item in shot.get("actions") or [] if item.get("actor_id") == actor_id), None) or {}
+    first = track.root[0]
+    start = dict(action.get("start") or {"x": first[0], "y": first[1], "z": 0.0, "rotation_deg": 0.0})
+    end = dict(action.get("end") or start)
+    rotation = float(start.get("rotation_deg", 0.0))
+
+    rig = characters.build_character({**spec, "id": f"{actor_id}_double{overlay_index}"}, collection)
+    width = float((rig.extras.get("dims") or {}).get("torso_width", 0.5))
+    side = _shadow_side(path, track, rotation, float(rig.height) * 0.5)
+    lateral = side * max(SHADOW_DOUBLE_MIN_SIDE, width * SHADOW_DOUBLE_SIDE_WIDTHS)
+    # The character faces local -Y, so "behind" is local +Y.
+    dx, dy = _rotated(lateral, SHADOW_DOUBLE_BEHIND, rotation)
+    double_start = _offset_transform(start, dx, dy)
+    double_end = _offset_transform(end, dx, dy)
+    rig.root.location = (double_start["x"], double_start["y"], 0.0)
+    rig.root.rotation_euler = (0.0, 0.0, math.radians(rotation))
+
+    intensity = float(action.get("intensity", 0.7))
+    # Same motion seed as the actor (render_project.animate_actors), so a mirroring double matches it exactly.
+    rng = seeded_random(seed, f"{shot['id']}:{actor_id}:motion")
+    clip = overlay.get("clip")
+    if clip:
+        clip = str(clip)
+        travel = math.hypot(double_end["x"] - double_start["x"], double_end["y"] - double_start["y"])
+        if clip in ("walk", "run") and travel < 0.3:
+            # The actor stays put: the double sets off along the actor's facing.
+            double_end = _offset_transform(double_start, *_rotated(0.0, -SHADOW_DOUBLE_TRAVEL, rotation))
+        clip_end = max(frame_end, frame_start + 2)
+        animation.apply_clip(rig, clip, frame_start, clip_end, double_start, double_end, intensity, fps, rng)
+    else:
+        lead = round(SHADOW_DOUBLE_LEAD_S * fps)
+        clip = str(action.get("clip", "idle"))
+        animation.apply_clip(rig, clip, 1 - lead, frame_count - lead, double_start, double_end, intensity, fps, rng)
+
+    material = _shadow_material(f"SF_{name}_shade")
+    meshes: list[Any] = []
+    for obj in rig.root.children_recursive:
+        if obj.type != "MESH":
+            continue
+        if not obj.material_slots:
+            obj.data.materials.append(None)
+        for slot in obj.material_slots:
+            # Object-linked slots: the actor's (possibly shared) mesh data keeps its own materials.
+            slot.link = "OBJECT"
+            slot.material = material
+        if hasattr(obj, "visible_shadow"):
+            obj.visible_shadow = False
+        meshes.append(obj)
+
+    # Presence: the double is absent outside its window and fades in / out through the material alpha.
+    root = rig.root
+    if frame_start > 1:
+        _key_scale(root, frame_start - 1, 0.0)
+    _key_scale(root, frame_start, 1.0)
+    if frame_end < frame_count:
+        _key_scale(root, frame_end, 1.0)
+        _key_scale(root, frame_end + 1, 0.0)
+    _set_interpolation(root, "CONSTANT", "scale")
+    alpha = material.node_tree.nodes["Principled BSDF"].inputs["Alpha"]
+    fade = max(1, min(SHADOW_DOUBLE_FADE_FRAMES, (frame_end - frame_start) // 3))
+    keys = [(frame_start, 0.0 if frame_start > 1 else SHADOW_DOUBLE_ALPHA), (frame_start + fade, SHADOW_DOUBLE_ALPHA)]
+    if frame_end < frame_count:
+        keys += [(frame_end - fade, SHADOW_DOUBLE_ALPHA), (frame_end, 0.0)]
+    for frame, value in keys:
+        alpha.default_value = value
+        alpha.keyframe_insert("default_value", frame=frame)
+    return OverlayBuild(name, "shadow_double", actor_id, frame_start, frame_end, [root, *meshes])
+
+
 def build_overlays(
     shot: dict[str, Any],
     frame_count: int,
@@ -1086,8 +1251,12 @@ def build_overlays(
     path: CameraPath,
     seed: int,
     collection: bpy.types.Collection,
+    character_specs: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[OverlayBuild], list[str]]:
-    """Create every overlay in ``shot['overlays']``. Returns builds and human-readable notes."""
+    """Create every overlay in ``shot['overlays']``. Returns builds and human-readable notes.
+
+    ``character_specs`` (id -> CharacterSpec dict) is needed by ``shadow_double``, which rebuilds the actor's body.
+    """
     overlays = list(shot.get("overlays") or [])
     builds: list[OverlayBuild] = []
     notes: list[str] = []
@@ -1146,6 +1315,16 @@ def build_overlays(
             builds.append(_rule_glow(name, overlay, track, head_half, width, frame_count, fps, rng, collection))
         elif kind == "sparkles":
             builds.append(_sparkles(name, overlay, track, path, frame_count, fps, rng, collection))
+        elif kind == "shadow_double":
+            spec = (character_specs or {}).get(str(actor_id)) if actor_id else None
+            if track is None or spec is None:
+                notes.append(f"{name}: shadow_double needs actor {actor_id} in the scene; skipped")
+                continue
+            builds.append(
+                _shadow_double(
+                    name, overlay_index, overlay, shot, spec, track, path, frame_count, fps, seed, collection
+                )
+            )
         else:
             notes.append(f"{name}: unsupported overlay kind {kind}")
     return builds, notes

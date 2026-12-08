@@ -62,7 +62,8 @@ STATED_CONTEXT_SHOTS = 2
 VALUE_KINDS: frozenset[OverlayKind] = frozenset({OverlayKind.FLOATING_NUMBER, OverlayKind.FLOATING_TEXT})
 """Overlay kinds that show a value above a character (the ones the ledger tracks and thinning drops)."""
 EMPHASIS_KINDS: frozenset[OverlayKind] = frozenset({OverlayKind.ICON, OverlayKind.RULE_GLOW, OverlayKind.SPARKLES})
-"""Emphasis overlays the share cap may also drop on ordinary beats (shatter is always an event)."""
+"""Emphasis overlays the share cap may also drop on ordinary beats (shatter is always an event, and a
+shadow_double is the rule's own visual, so neither is ever dropped)."""
 KEY_BEATS: frozenset[str] = frozenset({"hook", "rule", "twist", "climax", "ending"})
 """Beats whose overlays the share cap never removes."""
 
@@ -949,9 +950,9 @@ def thin_overlays(
 
     Never removed: change events (count_up/glitch), overlays in shots whose narration explicitly
     talks about the number, rule-beat overlays, the protagonist's number on twist/ending shots,
-    and shatter overlays. Ambient numbers in shots that do not touch the mechanic always go. While
-    the share of shots carrying any overlay is above ``max_fraction``, shots on ordinary beats
-    lose overlays kept only because the shot mentions the rule (repeats first), then plain
+    and shatter and shadow_double overlays. Ambient numbers in shots that do not touch the mechanic
+    always go. While the share of shots carrying any overlay is above ``max_fraction``, shots on
+    ordinary beats lose overlays kept only because the shot mentions the rule (repeats first), then plain
     emphasis (icons, glows, sparkles), but only when that empties the shot.
     """
     terms = mechanic_terms(story)

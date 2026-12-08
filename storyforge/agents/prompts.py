@@ -1090,6 +1090,12 @@ Hard rules:
      twist or climax, and a callback in the final shot. Leave it off ordinary shots and background characters; aim for
      overlays in at most about half of the shots.
    Use "icon", "rule_glow", "sparkles" or "shatter" for emphasis, sparingly.
+   - When the rule involves a shadow, double, reflection, echo, twin, copy, or a future or past self, SHOW it
+     with "shadow_double": a dark, see-through copy of the actor standing just beside them. It needs actor_id
+     (an actor in that shot). "clip" picks what the double does (any action clip); set it when the double acts
+     ahead of the actor (e.g. the double plays "fall" or "run" while the actor still stands idle); omit it and
+     the double mirrors the actor's own action slightly ahead in time. Use start_fraction/end_fraction to time
+     when it appears; a shadow_double is the rule's visual, not a number.
 6. Tone and cinematography: favour slow, patient camera work ("slow_push_in", "static_medium", "pull_back",
    "establishing_wide", "close_up", "reaction_close_up"); keep "tracking" for walking or running and
    "over_the_shoulder" for confrontations. Save "low_angle_reveal" or "fast_dramatic_reveal" for the twist or climax.
@@ -1474,6 +1480,7 @@ def shot_vocabulary() -> str:
         f"overlay.kind: {_values(OverlayKind)}",
         f"overlay.icon: {_values(OverlayIcon)}",
         f"overlay.animation: {_values(OverlayAnimation)}",
+        "overlay.clip (shadow_double only, optional): any clip above; what the double performs",
         f"sound cue: {_values(SoundCue)}",
         f"dialogue.delivery / narration_delivery: {_values(Delivery)}",
         "music.scale: major, minor, dorian, lydian, phrygian; music.key_root: A-G with optional # or b",

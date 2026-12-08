@@ -955,6 +955,8 @@ def _check_vocabulary(project: ProjectSpec, out: _Collector) -> None:
                 bad.append(("overlays.animation", overlay.animation))
             if overlay.icon is not None and not _is_member(overlay.icon, OverlayIcon):
                 bad.append(("overlays.icon", overlay.icon))
+            if overlay.clip is not None and not _is_member(overlay.clip, AnimationClip):
+                bad.append(("overlays.clip", overlay.clip))
         for cue in shot.sound_cues:
             if not _is_member(cue.cue, SoundCue):
                 bad.append(("sound_cues.cue", cue.cue))

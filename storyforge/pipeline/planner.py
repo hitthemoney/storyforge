@@ -23,7 +23,7 @@ from storyforge.models.blocking import (
     STAGE_POSITIONS,
     rotation_toward,
 )
-from storyforge.models.enums import LOCOMOTION_CLIPS, CameraPreset, Facing, StagePosition
+from storyforge.models.enums import LOCOMOTION_CLIPS, CameraPreset, Facing, OverlayKind, StagePosition
 from storyforge.models.specs import (
     MAX_CAPTION_CHARS,
     MAX_CAPTION_WORDS,
@@ -470,11 +470,13 @@ def plan_shot(
         for action in actions
     ]
     dialogue = [line for line in draft.dialogue if line.actor_id in actor_ids][:2]
+    # An overlay on an absent actor floats free in frame; a shadow double without its actor has nothing to copy.
     overlays = [
         overlay
         if overlay.actor_id is None or overlay.actor_id in actor_ids
         else overlay.model_copy(update={"actor_id": None})
         for overlay in draft.overlays
+        if overlay.kind != OverlayKind.SHADOW_DOUBLE or overlay.actor_id in actor_ids
     ]
     narration = " ".join(draft.narration.split())
     spoken = " ".join(part for part in [narration, *(line.text.strip() for line in dialogue)] if part)

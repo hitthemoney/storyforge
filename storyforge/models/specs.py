@@ -287,6 +287,13 @@ class OverlaySpec(StrictModel):
     # (overlay_ledger.align_change_timing) so the number on screen matches the caption naming it. Hidden from the
     # LLM-facing schemas.
     change_at: SkipJsonSchema[float | None] = Field(None, ge=0.0, le=1.0)
+    clip: AnimationClip | None = Field(
+        None,
+        description=(
+            "shadow_double only (ignored by other kinds): the clip the dark double performs (e.g. fall, run). "
+            "Omit to mirror the actor's own action played slightly ahead in time."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_overlay(self) -> OverlaySpec:
@@ -296,6 +303,8 @@ class OverlaySpec(StrictModel):
             raise ValueError(f"{self.kind.value} overlay requires text")
         if self.kind == OverlayKind.ICON and self.icon is None:
             raise ValueError("icon overlay requires an icon")
+        if self.kind == OverlayKind.SHADOW_DOUBLE and self.actor_id is None:
+            raise ValueError("shadow_double overlay requires actor_id")
         return self
 
 
