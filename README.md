@@ -19,19 +19,84 @@ storyforge generate --prompt "In this town, every lie appears above your head" \
     --duration 120 --seed 42 --quality final --output runs/full-story
 ```
 
-## Build it
+## Prerequisites
+
+`make setup` checks all of these before it installs anything. If something is missing or too old, it stops and
+prints the install command for your OS. It never installs system software for you. Run the check on its own with
+`make prereqs`.
+
+| Tool | Version | Needed for |
+|---|---|---|
+| OS | macOS (Apple Silicon or Intel) or Linux. Windows only through WSL 2 (not regularly tested) | everything |
+| Git | any recent version | cloning the repository |
+| Make | GNU Make 3.81+ (the macOS one is fine) | `make setup` and every other target |
+| Python | **Python 3.12+** (3.13 recommended), with the `venv` module | the StoryForge package (`requires-python` in `pyproject.toml`) |
+| Node.js | **Node.js 20+** (22 LTS recommended) | building the web UI |
+| pnpm | **pnpm 10+**. `apps/web/package.json` pins `pnpm@10.18.2`, and newer pnpm switches to it automatically | building the web UI |
+| Blender | **Blender 4.2+** (tested with 5.1), found via `BLENDER_PATH`, `PATH` or `/Applications/Blender.app` | rendering videos |
+| FFmpeg | FFmpeg and ffprobe with `libass` (filters `ass`, `loudnorm`, `sidechaincompress`, `blackdetect`, `freezedetect`, `silencedetect`) | rendering, mixing, QA and part of `make test` |
+| Hopscotch API key | | the AI agents (not needed for `make test`) |
+| A voice | local Kokoro (free, about 350 MB: `make voice-setup`), macOS `say` (built in), ElevenLabs or an OpenAI-compatible endpoint. See [Voice](#voice) | narration |
+
+Blender and FFmpeg are not needed to finish `make setup`. They are needed before you generate a video, and
+`make doctor` checks them again.
+
+Corepack is no longer bundled with Node.js 25 and newer, so `corepack enable` may not work. Install pnpm as shown
+below instead.
+
+**macOS** (with [Homebrew](https://brew.sh)):
+
+```bash
+xcode-select --install                 # Git and Make (skip if already installed)
+brew install python@3.13 node pnpm ffmpeg
+brew install --cask blender
+```
+
+If `make doctor` later reports missing FFmpeg filters such as `ass`, your FFmpeg build lacks libass. Install one
+that has it (for example `brew install ffmpeg-full`) and make sure it comes first on `PATH`.
+
+**Ubuntu 24.04 / Debian 13, including WSL 2:**
+
+```bash
+sudo apt update
+sudo apt install -y git make curl python3 python3-venv ffmpeg
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+# open a new terminal so nvm is on PATH, then:
+nvm install 22
+npm install -g pnpm@10
+sudo snap install blender --classic    # or download 4.2+ from blender.org and set BLENDER_PATH
+```
+
+Ubuntu 22.04 and Debian 12 ship an older Python. Add 3.12 first with
+`sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt install -y python3.12 python3.12-venv`. Distro Blender
+packages are often older than 4.2, so use the snap or the official download. On other distros, install the equivalent
+packages. `make setup` prints commands for dnf (Fedora) and pacman (Arch) too.
+
+**Windows:** install WSL 2 with Ubuntu from PowerShell (`wsl --install -d Ubuntu-24.04`), then follow the Ubuntu steps
+inside WSL. Native Windows shells (PowerShell, Git Bash) are not supported. Rendering inside WSL needs working GPU
+(OpenGL) support for Blender, and this setup is not regularly tested.
+
+After you install anything, **open a new terminal** so the new commands are on your `PATH`.
+
+## Quick start
+
+From a machine with the prerequisites above:
 
 ```bash
 git clone https://github.com/hitthemoney/storyforge.git && cd storyforge
-make setup          # .venv + Python deps + build the web UI
-make voice-setup    # free local Kokoro voice (~350 MB download)
-cp .env.example .env   # then set HOPSCOTCH_API_KEY
-make doctor         # checks Blender, FFmpeg, voice and the API key
-make web            # http://127.0.0.1:8000
+make setup          # checks prerequisites, then .venv + Python deps + web UI build; creates .env
+make voice-setup    # optional, recommended: free local Kokoro voice (~350 MB download)
+# edit .env and set HOPSCOTCH_API_KEY=...
+make doctor         # checks Blender, FFmpeg, the voice and the API key (one tiny API call)
+make web            # open http://127.0.0.1:8000
 ```
 
-You need Python 3.12+, Blender 4.2+, FFmpeg with libass, and Node 22 + pnpm for the web UI. The full list is under
-[Requirements](#requirements).
+`make setup` is safe to rerun. It reuses `.venv`, reinstalls the web packages only when `apps/web/package.json` or
+the lockfile changed, and never overwrites an existing `.env`. It picks the newest `python3.x` that meets the minimum.
+To use a specific interpreter, run `make setup PYTHON=/path/to/python3.12`.
+
+Prefer the terminal? `.venv/bin/storyforge generate --prompt "In this town, ..."`. If something fails, see
+[Troubleshooting](#troubleshooting).
 
 ## How a video gets made
 
@@ -69,16 +134,6 @@ you. StoryForge never posts anything and runs one video at a time. See [docs/eth
 StoryForge is **local-first**. Blender, FFmpeg, the voice, music and SFX synthesis, the job queue and the web UI all
 run on your machine. Only the agent calls (storyteller, editor, writer, director, critic, repair) go to the Hopscotch
 API. ElevenLabs or another OpenAI-compatible TTS endpoint are used only if you configure them.
-
-## Requirements
-
-- macOS (developed on Apple Silicon) or Linux with Python 3.12+ (the Makefile defaults to `python3.13`)
-- Blender 4.2+ (tested with 5.1). It is found via `BLENDER_PATH`, `PATH` or `/Applications/Blender.app`
-- FFmpeg and ffprobe with `libass`, `loudnorm`, `sidechaincompress`, `blackdetect`, `freezedetect`, `silencedetect`
-- Node 22 and pnpm (only needed to build the web UI)
-- A Hopscotch API key
-- A TTS provider: local Kokoro (recommended, free: `make voice-setup`), macOS `say` (built in), ElevenLabs or an
-  OpenAI-compatible `/audio/speech` endpoint. See [Voice](#voice)
 
 ## API key and make targets
 
@@ -309,6 +364,7 @@ API: `POST /api/jobs`, `GET /api/jobs`, `GET /api/jobs/{id}`, `GET /api/jobs/{id
 ## Testing
 
 ```bash
+make prereqs     # check system prerequisites (also the first step of make setup)
 make test        # pytest -q (default addopts: -m 'not full and not network')
 make test-all    # pytest -q -m "" (includes the full acceptance-style render)
 make lint        # ruff format --check, ruff check, eslint, prettier --check
@@ -321,7 +377,7 @@ Markers:
 - `full`: a complete full-duration final-quality render. Slow, and excluded by default.
 - `network`: needs Hopscotch network access. Excluded by default.
 
-Unit and integration tests use the deterministic fixture LLM provider, fixture TTS and stub renderer, all enabled
+Tests need FFmpeg and ffprobe but no API key; Blender tests are skipped when Blender is missing. Unit and integration tests use the deterministic fixture LLM provider, fixture TTS and stub renderer, all enabled
 only through `STORYFORGE_TESTING=1`. Hopscotch is mocked with `httpx.MockTransport`. See
 [docs/evaluation.md](docs/evaluation.md).
 
@@ -388,6 +444,15 @@ docs/                  architecture, voice and pacing, engine decision, evaluati
 
 | Symptom | Fix |
 |---|---|
+| `python3.13: command not found` or `need Python 3.12+` | Install Python 3.12+ (see [Prerequisites](#prerequisites)) and open a new terminal. Older checkouts hard-coded `python3.13`. Run `git pull`, or run `make setup PYTHON=python3.12` |
+| `pnpm: command not found` | Install pnpm (`brew install pnpm` or `npm install -g pnpm@10`). If you just installed it, open a new terminal. On macOS bash, `~/.bash_profile` must source `~/.bashrc`, where the pnpm installer adds itself. `make prereqs` tells you when pnpm is installed but not on `PATH` |
+| `make: *** [setup] Error 127` | Error 127 means a command was not found. Run `make prereqs` to see which one, with the install command |
+| `tsc: command not found`, `vite: not found` during `make web` | The web packages were never installed (usually an earlier `make setup` stopped early). Run `make web-install` or `make setup` |
+| `ensurepip is not available` / `cannot create virtual environments` | Debian/Ubuntu split `venv` out: `sudo apt install -y python3-venv` (or `python3.12-venv`) |
+| `.venv uses Python 3.9` (or `.venv ... does not run`) | The virtualenv was made with an old or removed Python: `rm -rf .venv && make setup` |
+| `StoryForge is not installed in .venv yet` | Run `make setup` first |
+| `ERR_PNPM_OUTDATED_LOCKFILE` | `apps/web/package.json` was changed without updating the lockfile. Run `cd apps/web && pnpm install`, then `make setup` |
+| `make test` fails with `ffmpeg was not found` | The audio and video tests need FFmpeg and ffprobe. Install FFmpeg (see [Prerequisites](#prerequisites)) |
 | `Hopscotch API key not found` | Set `HOPSCOTCH_API_KEY` or put the key on the first line of `private/secrets/API_KEY.txt` |
 | `renderer 'voxel' is unavailable` | Install Blender 4.2+ or set `BLENDER_PATH` |
 | doctor reports `missing filters` | Install an FFmpeg build that includes libass (for example `brew install ffmpeg`) |
@@ -397,4 +462,4 @@ docs/                  architecture, voice and pacing, engine decision, evaluati
 | You want a clean rerun | Add `--force`, or run `make clean-runs` to delete the standard run directories |
 | QA did not pass | The CLI prints the remaining issues. Run `storyforge evaluate --output <dir>` and look at `qa/contact_sheet.png` |
 | A render is slow | The default final mode is already the fast one (720p upscale, 16 samples). Add `--half-fps` to roughly halve render time, or use `--quality preview` to iterate. Raise `STORYFORGE_PARALLEL_SHOTS` if you have spare GPU memory |
-| Web UI shows "frontend missing" | Run `cd apps/web && pnpm build`, or use `make web` |
+| Web UI shows "frontend missing" | Run `make web` (it installs the web packages if needed and builds the UI) |

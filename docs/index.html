@@ -24,6 +24,7 @@
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { background: var(--sky-top); }
 body { margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.55 var(--body);
   background: linear-gradient(to bottom, var(--sky-top), var(--sky-mid) 50%, var(--sky-low)) fixed; }
@@ -93,8 +94,28 @@ pre { margin: 0; background: rgba(0,0,0,.35); box-shadow: inset 3px 3px 0 rgba(0
 .run li > * { min-width: 0; }
 .run pre { padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run .opt { color: var(--faint); font-size: .85rem; }
-.req { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.chip { font-family: var(--pixel); font-size: .85rem; padding: 2px 8px; border: 2px solid var(--edge); background: #4a3f6b; color: #fff; }
+.reqs { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 0; margin: 14px 0 16px; font-size: .92rem; }
+.reqs dt, .reqs dd { margin: 0; padding: 8px 0; border-bottom: 2px solid rgba(0,0,0,.35); }
+.reqs dt { font-family: var(--pixel); color: #fff; padding-right: 12px; }
+.reqs dd { color: var(--dim); }
+.reqs dd b { color: var(--gold-hi); font-weight: 600; }
+.later { font-family: var(--pixel); font-size: .72rem; padding: 0 5px; margin-left: 6px; border: 2px solid var(--edge); background: var(--stone-lo); color: #fff; vertical-align: 1px; }
+.os { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 10px; }
+.os button { font-family: var(--pixel); font-size: .95rem; padding: 4px 12px; border: 3px solid var(--edge); background: var(--stone-lo); color: var(--dim); cursor: pointer; }
+.os button[aria-selected="true"] { background: var(--stone); color: #fff; box-shadow: inset 3px 3px 0 var(--stone-hi), inset -3px -3px 0 var(--stone-lo); }
+.os button:focus-visible, .copy:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 2px; }
+.osp { display: flex; flex-direction: column; gap: 10px; }
+.osp + .osp { margin-top: 16px; }
+.osp h3 { margin: 0; font-size: 1rem; color: #fff; }
+.js .osp h3 { display: none; }
+.osp p { font-size: .92rem; color: var(--dim); }
+.cmd { position: relative; }
+.cmd pre { padding-right: 76px; }
+.copy { position: absolute; top: 6px; right: 6px; font-family: var(--pixel); font-size: .8rem; padding: 2px 8px; border: 2px solid var(--edge); background: var(--stone); color: #fff; cursor: pointer; }
+.trouble { display: flex; flex-direction: column; gap: 12px; }
+.trouble div { border-left: 5px solid var(--gold); padding-left: 12px; }
+.trouble code.err { display: inline-block; color: #ffb3ab; overflow-wrap: anywhere; }
+.trouble p { font-size: .92rem; color: var(--dim); margin-top: 2px; }
 
 .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 22px; }
 .card { border-left: 5px solid var(--red); padding-left: 12px; }
@@ -109,6 +130,8 @@ footer a { color: var(--dim); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .fixes, .cards { grid-template-columns: 1fr; }
   .step { grid-template-columns: 120px 1fr; gap: 10px; }
+  .reqs { grid-template-columns: 1fr; }
+  .reqs dt { border-bottom: 0; padding-bottom: 0; }
   .moon { display: none; }
   .panel { padding: 18px 16px; }
 }
@@ -135,7 +158,7 @@ footer a { color: var(--dim); }
     <p class="lede">Type one idea. Get a finished two-minute narrated video in a blocky voxel world. AI agents write, plan, check and fix the story. Local tools voice it, render it and check the result.</p>
     <div class="btns">
       <a class="btn gold" href="https://github.com/hitthemoney/storyforge">View on GitHub</a>
-      <a class="btn stone" href="#build">Build it</a>
+      <a class="btn stone" href="#prereqs">Build it</a>
     </div>
   </header>
 
@@ -191,18 +214,82 @@ footer a { color: var(--dim); }
       </div>
     </section>
 
+    <section class="panel" id="prereqs">
+      <h2>Prerequisites</h2>
+      <p class="dim">Install these first. <code>make setup</code> checks every one before it installs anything, and if something is missing it stops and prints the command for your system. It never installs system software for you.</p>
+      <dl class="reqs">
+        <dt>System</dt><dd>macOS or Linux. Windows only through WSL 2 (not regularly tested)</dd>
+        <dt>Git + Make</dt><dd>Any recent Git and <b>GNU Make 3.81+</b> (the one on macOS is fine)</dd>
+        <dt>Python</dt><dd><b>Python 3.12+</b> (3.13 recommended), with <code>venv</code></dd>
+        <dt>Node.js</dt><dd><b>Node.js 20+</b> (22 LTS recommended), to build the web app</dd>
+        <dt>pnpm</dt><dd><b>pnpm 10+</b>. The project pins 10.18.2, and newer pnpm switches to it automatically</dd>
+        <dt>Blender</dt><dd><b>Blender 4.2+</b> (tested with 5.1), to render <span class="later">before 1st video</span></dd>
+        <dt>FFmpeg</dt><dd><b>FFmpeg + ffprobe with libass</b> (for captions), to render and to run the tests <span class="later">before 1st video</span></dd>
+        <dt>API key</dt><dd>A Hopscotch API key for the AI agents. Tests run without one</dd>
+      </dl>
+      <p class="small">Node.js 25 and newer no longer include corepack, so <code>corepack enable</code> may not work. Install pnpm as shown below.</p>
+
+      <div class="os" role="tablist" aria-label="Install commands for your system" hidden>
+        <button role="tab" id="tab-mac" aria-controls="os-mac" aria-selected="true">macOS</button>
+        <button role="tab" id="tab-linux" aria-controls="os-linux" aria-selected="false" tabindex="-1">Linux</button>
+        <button role="tab" id="tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1">Windows (WSL)</button>
+      </div>
+      <div class="osp" id="os-mac" role="tabpanel" aria-labelledby="tab-mac">
+        <h3>macOS</h3>
+        <p>With <a href="https://brew.sh" style="color:var(--gold-hi)">Homebrew</a>:</p>
+        <div class="cmd"><pre><code>xcode-select --install
+brew install python@3.13 node pnpm ffmpeg
+brew install --cask blender</code></pre></div>
+        <p>Skip <code>xcode-select</code> if Git is already installed. If <code>make doctor</code> later says FFmpeg is missing the <code>ass</code> filter, install a build with libass, for example <code>brew install ffmpeg-full</code>.</p>
+      </div>
+      <div class="osp" id="os-linux" role="tabpanel" aria-labelledby="tab-linux">
+        <h3>Linux (Ubuntu 24.04 / Debian 13)</h3>
+        <div class="cmd"><pre><code>sudo apt update
+sudo apt install -y git make curl python3 python3-venv ffmpeg
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash</code></pre></div>
+        <p>Open a new terminal, then:</p>
+        <div class="cmd"><pre><code>nvm install 22
+npm install -g pnpm@10
+sudo snap install blender --classic</code></pre></div>
+        <p>Ubuntu 22.04 and Debian 12 have an older Python. First run <code>sudo add-apt-repository ppa:deadsnakes/ppa &amp;&amp; sudo apt install -y python3.12 python3.12-venv</code>. Distro Blender packages are often older than 4.2, so use the snap or the download from blender.org and set <code>BLENDER_PATH</code>.</p>
+      </div>
+      <div class="osp" id="os-win" role="tabpanel" aria-labelledby="tab-win">
+        <h3>Windows (WSL 2)</h3>
+        <p>In PowerShell, install Ubuntu under WSL, then restart if asked:</p>
+        <div class="cmd"><pre><code>wsl --install -d Ubuntu-24.04</code></pre></div>
+        <p>Open the Ubuntu terminal and follow the Linux steps there. PowerShell and Git Bash are not supported. Blender needs working GPU support inside WSL to render, and this setup is not regularly tested.</p>
+      </div>
+      <p class="small">After installing anything, open a new terminal so the new commands are found.</p>
+    </section>
+
     <section class="panel" id="build">
       <h2>Build it</h2>
-      <div class="req"><span class="chip">macOS or Linux</span><span class="chip">Python 3.12+</span><span class="chip">Blender 4.2+</span><span class="chip">FFmpeg</span><span class="chip">Node 22 + pnpm</span></div>
       <ol class="run">
-        <li><pre><code>git clone https://github.com/hitthemoney/storyforge.git
-cd storyforge</code></pre><p>Get the code.</p></li>
-        <li><pre><code>make setup</code></pre><p>Installs the Python packages and builds the web app. <span class="opt">Add <code>make voice-setup</code> for the free local voice.</span></p></li>
-        <li><pre><code>cp .env.example .env</code></pre><p>Then put your <code>HOPSCOTCH_API_KEY</code> in <code>.env</code>. Run <code>make doctor</code> to check everything.</p></li>
-        <li><pre><code>make web</code></pre><p>Open <code>localhost:8000</code>, type an idea, set the length and press Generate. Progress shows live, and you can cancel.</p></li>
+        <li><div class="cmd"><pre><code>git clone https://github.com/hitthemoney/storyforge.git
+cd storyforge</code></pre></div><p>Get the code.</p></li>
+        <li><div class="cmd"><pre><code>make setup</code></pre></div><p>Checks the prerequisites, then installs the Python packages, builds the web app and creates <code>.env</code>. Safe to run again.</p></li>
+        <li><div class="cmd"><pre><code>make voice-setup</code></pre></div><p>Optional but recommended: the free local narrator voice (about 350 MB). <span class="opt">On a Mac the built-in voice works without it.</span></p></li>
+        <li><div class="cmd"><pre><code>make doctor</code></pre></div><p>First put your <code>HOPSCOTCH_API_KEY</code> in <code>.env</code>. Doctor checks Blender, FFmpeg, the voice and the key.</p></li>
+        <li><div class="cmd"><pre><code>make web</code></pre></div><p>Open <code>localhost:8000</code>, type an idea, set the length and press Generate. Progress shows live, and you can cancel.</p></li>
       </ol>
       <p class="small">Prefer the terminal? <code>.venv/bin/storyforge generate --prompt "In this town, ..."</code></p>
-      <p class="small">Tests run offline with no API key: <code>make test</code>. See the README for every option.</p>
+      <p class="small">Tests run offline with no API key (FFmpeg needed): <code>make test</code>. See the README for every option.</p>
+    </section>
+
+    <section class="panel" id="troubleshooting">
+      <h2>Troubleshooting</h2>
+      <div class="trouble">
+        <div><code class="err">python3.13: command not found</code><p>Install Python 3.12 or newer and open a new terminal. Older versions of the Makefile asked for 3.13 by name, so run <code>git pull</code>, or use <code>make setup PYTHON=python3.12</code>.</p></div>
+        <div><code class="err">pnpm: command not found</code><p>Install it with <code>brew install pnpm</code> or <code>npm install -g pnpm@10</code>, then open a new terminal. On macOS bash, <code>~/.bash_profile</code> has to load <code>~/.bashrc</code>, where the pnpm installer adds itself. <code>make prereqs</code> tells you when pnpm is installed but not found.</p></div>
+        <div><code class="err">make: *** [setup] Error 127</code><p>Some command was not found. Run <code>make prereqs</code> to see which one and how to install it.</p></div>
+        <div><code class="err">tsc: command not found</code><p>The web app's packages were never installed, usually because an earlier <code>make setup</code> stopped. Run <code>make web-install</code> or <code>make setup</code>.</p></div>
+        <div><code class="err">ensurepip is not available</code><p>On Debian and Ubuntu, run <code>sudo apt install -y python3-venv</code> (or <code>python3.12-venv</code>).</p></div>
+        <div><code class="err">.venv uses Python 3.9</code><p>The old virtual environment was made with the wrong Python. Run <code>rm -rf .venv &amp;&amp; make setup</code>.</p></div>
+        <div><code class="err">ffmpeg was not found</code> <span class="dim">or</span> <code class="err">missing filters: ass</code><p>Install FFmpeg with libass (see Prerequisites). The tests need it too.</p></div>
+        <div><code class="err">renderer 'voxel' is unavailable</code><p>Install Blender 4.2 or newer, or set <code>BLENDER_PATH</code> to it.</p></div>
+        <div><code class="err">Hopscotch API key not found</code><p>Put <code>HOPSCOTCH_API_KEY=...</code> in <code>.env</code>, then run <code>make doctor</code>.</p></div>
+      </div>
+      <p class="small">More fixes are in the README's troubleshooting table.</p>
     </section>
 
     <section class="panel">
@@ -220,5 +307,47 @@ cd storyforge</code></pre><p>Get the code.</p></li>
 
   <footer><a href="https://github.com/hitthemoney/storyforge">github.com/hitthemoney/storyforge</a></footer>
 </div>
+<script>
+// OS tabs and copy buttons. Without JavaScript every OS block stays visible with its own heading.
+(function () {
+  document.documentElement.classList.add("js");
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.os [role="tab"]'));
+  var list = document.querySelector(".os");
+  function pick(tab, focus) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (focus) tab.focus();
+  }
+  if (tabs.length) {
+    list.hidden = false;
+    var ua = navigator.userAgent || "";
+    var start = /Windows/.test(ua) ? tabs[2] : (/Linux|X11/.test(ua) && !/Android/.test(ua)) ? tabs[1] : tabs[0];
+    pick(start, false);
+    tabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { pick(t, false); });
+      t.addEventListener("keydown", function (e) {
+        var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); }
+      });
+    });
+  }
+  if (!navigator.clipboard) return;
+  Array.prototype.forEach.call(document.querySelectorAll(".cmd"), function (box) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.setAttribute("aria-label", "Copy commands");
+    b.addEventListener("click", function () {
+      navigator.clipboard.writeText(box.querySelector("code").textContent).then(function () {
+        b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500);
+      }, function () { b.textContent = "Select + copy"; });
+    });
+    box.appendChild(b);
+  });
+})();
+</script>
 </body>
 </html>
