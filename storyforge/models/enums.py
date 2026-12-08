@@ -169,6 +169,7 @@ class OverlayKind(StrEnum):
     RULE_GLOW = "rule_glow"
     SPARKLES = "sparkles"
     SHATTER = "shatter"
+    SHADOW_DOUBLE = "shadow_double"
 
 
 class OverlayIcon(StrEnum):

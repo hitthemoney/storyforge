@@ -508,7 +508,10 @@ def run(arguments: argparse.Namespace) -> dict[str, Any]:
         max_camera_z=max_camera_z,
     )
     warnings.extend(path.notes)
-    _, overlay_notes = overlays.build_overlays(shot, frame_count, fps, tracks, rigs, path, seed, overlay_collection)
+    character_specs = {str(character["id"]): character for character in job["characters"]}
+    _, overlay_notes = overlays.build_overlays(
+        shot, frame_count, fps, tracks, rigs, path, seed, overlay_collection, character_specs
+    )
     warnings.extend(overlay_notes)
     lighting_info = lighting.apply_lighting(
         str(shot.get("lighting_mood", "warm_day")),

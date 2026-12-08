@@ -97,6 +97,10 @@ OVERLAY_MULTILINE_SCALE = 0.7
 RULE_GLOW_HALO_RISE = 0.14
 # Floating glyphs over an actor that also wears a rule-glow halo float above the halo instead of through it.
 RULE_GLOW_HALO_CLEARANCE = 0.1
+# A shadow_double stands ~0.8 torso widths to one side of its actor (sf_blender/overlays.py SHADOW_DOUBLE_*), on
+# whichever side faces the frame center. Framing an actor that carries one fits this multiple of the actor's
+# width (about 1.2 m for an adult) so the double's body is in frame on either side.
+SHADOW_DOUBLE_FRAME_FACTOR = 1.37
 # The "rise" animation drifts the glyph this far (world units) above its anchor by the end of its window.
 OVERLAY_RISE_DRIFT = 0.08
 # Pop-in overshoot (1.2x for a few frames), pulse (1.12x) and the dark outline shell around every glyph.
@@ -214,6 +218,12 @@ class _ActorPoint:
     # How far arms / knees reach in front of the body box along ``rotation_deg`` (seated, rising, pointing,
     # reaching or hugging poses); a nearby actor's forward arm can cross the subject's face.
     reach: float = 0.0
+    # Width the framing must fit around this actor (wider than ``width`` when a shadow_double stands beside it).
+    frame_width: float = 0.0
+
+    @property
+    def framed_width(self) -> float:
+        return max(self.width, self.frame_width)
 
     @property
     def crown_offset(self) -> float:
@@ -259,6 +269,7 @@ def _actor_points(
     at_end: bool,
 ) -> dict[str, _ActorPoint]:
     clips = {action.actor_id: action.clip for action in shot.actions}
+    doubled = {overlay.actor_id for overlay in shot.overlays if overlay.kind == OverlayKind.SHADOW_DOUBLE}
     points: dict[str, _ActorPoint] = {}
     for actor_id in shot.actor_ids:
         character = characters.get(actor_id)
@@ -281,6 +292,9 @@ def _actor_points(
             head_half=round(character_height(character) - head_center_height(character), 4),
             face_yaw=CLIP_FACE_YAW.get(clip, 0.0) if at_end else 0.0,
             reach=round(CLIP_FORWARD_REACH.get(clip, 0.0) * height, 4),
+            frame_width=round(character_width(character) * SHADOW_DOUBLE_FRAME_FACTOR, 4)
+            if actor_id in doubled
+            else 0.0,
         )
     return points
 
@@ -485,14 +499,14 @@ def _group_center(points: list[_ActorPoint]) -> Vec3:
 def _required_height_for_width(points: list[_ActorPoint], azimuth_deg: float) -> float:
     """Visible height needed so every subject fits in the safe width when viewed from ``azimuth_deg``."""
     if len(points) <= 1:
-        width = points[0].width if points else 0.9
+        width = points[0].framed_width if points else 0.9
         return width / 0.92 / FRAME_ASPECT
     horizontal = _azimuth_direction(azimuth_deg)
     # Camera right vector on the ground plane for a camera looking along -horizontal.
     right = (-horizontal[1], horizontal[0])
     lateral = [point.x * right[0] + point.y * right[1] for point in points]
     center_span = max(lateral) - min(lateral)
-    widest = max(point.width for point in points)
+    widest = max(point.framed_width for point in points)
     width_needed = max(center_span / SUBJECT_SAFE_WIDTH, (center_span + widest) / 0.94)
     return width_needed / FRAME_ASPECT
 
@@ -696,12 +710,14 @@ def _merge_points(points: list[_ActorPoint]) -> _ActorPoint:
         width=first.width,
         rotation_deg=first.rotation_deg,
         crown=first.crown,
+        frame_width=first.frame_width,
     )
 
 
 def _span_height(points: list[_ActorPoint], azimuth_deg: float) -> float:
     if len(points) <= 1:
-        return 0.0
+        # A lone actor only constrains the width when a shadow double stands beside it.
+        return _required_height_for_width(points, azimuth_deg) if points and points[0].frame_width else 0.0
     return _required_height_for_width(points, azimuth_deg)
 
 

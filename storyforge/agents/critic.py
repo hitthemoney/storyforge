@@ -72,6 +72,7 @@ def _shot_summary(shot: ShotSpec, start_s: float = 0.0) -> dict[str, object]:
                 "end_text": overlay.end_text,
                 "icon": overlay.icon.value if overlay.icon else None,
                 "animation": overlay.animation.value,
+                **({"clip": overlay.clip.value} if overlay.clip else {}),
             }
             for overlay in shot.overlays
         ],
