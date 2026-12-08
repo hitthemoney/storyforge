@@ -238,9 +238,11 @@ footer a { color: var(--dim); }
         <h3>macOS</h3>
         <p>With <a href="https://brew.sh" style="color:var(--gold-hi)">Homebrew</a>:</p>
         <div class="cmd"><pre><code>xcode-select --install
-brew install python@3.13 node pnpm ffmpeg
+brew install python@3.13 node pnpm ffmpeg-full
 brew install --cask blender</code></pre></div>
-        <p>Skip <code>xcode-select</code> if Git is already installed. If <code>make doctor</code> later says FFmpeg is missing the <code>ass</code> filter, install a build with libass, for example <code>brew install ffmpeg-full</code>.</p>
+        <p>Skip <code>xcode-select</code> if Git is already installed. Use <code>ffmpeg-full</code>, because plain Homebrew <code>ffmpeg</code> has no libass and captions fail. It is not put on your PATH, so after <code>make setup</code> (step 2 below) run this in the <code>storyforge</code> folder:</p>
+        <div class="cmd"><pre><code>echo "FFMPEG_PATH=$(brew --prefix)/opt/ffmpeg-full/bin/ffmpeg" &gt;&gt; .env
+echo "FFPROBE_PATH=$(brew --prefix)/opt/ffmpeg-full/bin/ffprobe" &gt;&gt; .env</code></pre></div>
       </div>
       <div class="osp" id="os-linux" role="tabpanel" aria-labelledby="tab-linux">
         <h3>Linux (Ubuntu 24.04 / Debian 13)</h3>
@@ -285,7 +287,7 @@ cd storyforge</code></pre></div><p>Get the code.</p></li>
         <div><code class="err">tsc: command not found</code><p>The web app's packages were never installed, usually because an earlier <code>make setup</code> stopped. Run <code>make web-install</code> or <code>make setup</code>.</p></div>
         <div><code class="err">ensurepip is not available</code><p>On Debian and Ubuntu, run <code>sudo apt install -y python3-venv</code> (or <code>python3.12-venv</code>).</p></div>
         <div><code class="err">.venv uses Python 3.9</code><p>The old virtual environment was made with the wrong Python. Run <code>rm -rf .venv &amp;&amp; make setup</code>.</p></div>
-        <div><code class="err">ffmpeg was not found</code> <span class="dim">or</span> <code class="err">missing filters: ass</code><p>Install FFmpeg with libass (see Prerequisites). The tests need it too.</p></div>
+        <div><code class="err">ffmpeg was not found</code> <span class="dim">or</span> <code class="err">missing filters: ass</code><p>Install FFmpeg with libass. On a Mac that is <code>brew install ffmpeg-full</code> plus the two <code>.env</code> lines in Prerequisites. The tests need FFmpeg too.</p></div>
         <div><code class="err">renderer 'voxel' is unavailable</code><p>Install Blender 4.2 or newer, or set <code>BLENDER_PATH</code> to it.</p></div>
         <div><code class="err">Hopscotch API key not found</code><p>Put <code>HOPSCOTCH_API_KEY=...</code> in <code>.env</code>, then run <code>make doctor</code>.</p></div>
       </div>

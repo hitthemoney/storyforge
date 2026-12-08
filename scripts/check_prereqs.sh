@@ -60,6 +60,7 @@ detect_os() {
 }
 # STORYFORGE_PREREQS_OS (macos|debian|fedora|arch|wsl|linux|windows) overrides detection; used by tests.
 OS="${STORYFORGE_PREREQS_OS:-$(detect_os)}"
+BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
 # WSL is a regular Linux userland; use its package manager for install hints.
 PKG="$OS"
 if [ "$OS" = wsl ]; then
@@ -111,8 +112,10 @@ install_hint() {
     pnpm:*) hint "install: npm install -g pnpm@$PNPM_MAJOR   (or: curl -fsSL https://get.pnpm.io/install.sh | sh -)" ;;
 
     ffmpeg:macos)
-      hint "install: brew install ffmpeg"
-      hint "         (if doctor later reports missing filters such as 'ass': brew install ffmpeg-full)" ;;
+      hint "install: brew install ffmpeg-full   (Homebrew's plain ffmpeg has no libass, which captions need)"
+      hint "         it is keg-only (not on PATH), so then add to .env:"
+      hint "           FFMPEG_PATH=$BREW_PREFIX/opt/ffmpeg-full/bin/ffmpeg"
+      hint "           FFPROBE_PATH=$BREW_PREFIX/opt/ffmpeg-full/bin/ffprobe" ;;
     ffmpeg:debian) hint "install: sudo apt install -y ffmpeg" ;;
     ffmpeg:fedora) hint "install: sudo dnf install -y ffmpeg   (needs RPM Fusion enabled)" ;;
     ffmpeg:arch) hint "install: sudo pacman -S --needed ffmpeg" ;;
@@ -126,6 +129,18 @@ install_hint() {
 }
 
 # --------------------------------------------------------------------------------------------- checks
+
+# A setting from the environment, else the first non-empty value in the project's .env
+# (the same rule as storyforge.config.load_dotenv_file).
+setting() {
+  local value
+  eval "value=\${$1:-}"
+  if [ -z "$value" ] && [ -f "$ROOT/.env" ]; then
+    value="$(sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$1[[:space:]]*=[[:space:]]*//p" "$ROOT/.env" \
+      | sed 's/[[:space:]]*$//; s/^["'\'']//; s/["'\'']$//' | grep -v '^$' | head -n 1)"
+  fi
+  echo "$value"
+}
 
 # An explicit PYTHON=... is the only candidate; otherwise try the newest names first.
 python_candidates() {
@@ -239,7 +254,9 @@ check_pnpm() {
 }
 
 find_blender() {
-  if [ -n "${BLENDER_PATH:-}" ] && [ -x "$BLENDER_PATH" ]; then echo "$BLENDER_PATH"; return 0; fi
+  local explicit
+  explicit="$(setting BLENDER_PATH)"
+  if [ -n "$explicit" ] && [ -x "$explicit" ]; then echo "$explicit"; return 0; fi
   command -v blender 2>/dev/null && return 0
   if [ -x /Applications/Blender.app/Contents/MacOS/Blender ]; then
     echo /Applications/Blender.app/Contents/MacOS/Blender; return 0
@@ -264,18 +281,37 @@ check_blender() {
   fi
 }
 
+# Same lookup as storyforge.config.find_tool: $NAME_PATH (environment, then .env), else PATH.
+find_media_tool() {  # ffmpeg | ffprobe
+  local var explicit
+  var="$(echo "$1" | tr '[:lower:]' '[:upper:]')_PATH"
+  explicit="$(setting "$var")"
+  if [ -n "$explicit" ] && [ -x "$explicit" ]; then echo "$explicit"; return 0; fi
+  command -v "$1" 2>/dev/null
+}
+
 check_ffmpeg() {
-  local tool
+  local tool path ffmpeg="" full_hint=""
   for tool in ffmpeg ffprobe; do
-    if command -v "$tool" >/dev/null 2>&1; then
-      ok "$tool" "$("$tool" -hide_banner -version 2>/dev/null | head -n 1 | cut -c1-60)"
+    if path="$(find_media_tool "$tool")"; then
+      ok "$tool" "$("$path" -hide_banner -version 2>/dev/null | head -n 1 | cut -d" " -f1-3) ($path)"
+      [ "$tool" = ffprobe ] || ffmpeg="$path"
     else
-      warn "$tool" "not found (needed to render videos, not for setup)"; install_hint ffmpeg
+      warn "$tool" "not found (needed to render videos and for make test, not for setup)"; install_hint ffmpeg
       return
     fi
   done
-  if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' ass '; then
-    warn ffmpeg "this FFmpeg has no libass 'ass' filter (captions will fail)"; install_hint ffmpeg
+  if ! "$ffmpeg" -hide_banner -filters 2>/dev/null | grep -q ' ass '; then
+    warn ffmpeg "this FFmpeg has no libass 'ass' filter (captions will fail)"
+    for full_hint in /opt/homebrew/opt/ffmpeg-full/bin /usr/local/opt/ffmpeg-full/bin; do
+      if [ -x "$full_hint/ffmpeg" ]; then
+        hint "ffmpeg-full is installed but not used. Add to .env:"
+        hint "  FFMPEG_PATH=$full_hint/ffmpeg"
+        hint "  FFPROBE_PATH=$full_hint/ffprobe"
+        return
+      fi
+    done
+    install_hint ffmpeg
   fi
 }
 

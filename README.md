@@ -48,12 +48,19 @@ below instead.
 
 ```bash
 xcode-select --install                 # Git and Make (skip if already installed)
-brew install python@3.13 node pnpm ffmpeg
+brew install python@3.13 node pnpm ffmpeg-full
 brew install --cask blender
 ```
 
-If `make doctor` later reports missing FFmpeg filters such as `ass`, your FFmpeg build lacks libass. Install one
-that has it (for example `brew install ffmpeg-full`) and make sure it comes first on `PATH`.
+Use `ffmpeg-full`: Homebrew's plain `ffmpeg` formula has no libass, so captions fail. `ffmpeg-full` is keg-only
+(not linked onto `PATH`), so after `make setup` has created `.env`, point StoryForge at it there:
+
+```bash
+echo "FFMPEG_PATH=$(brew --prefix)/opt/ffmpeg-full/bin/ffmpeg" >> .env
+echo "FFPROBE_PATH=$(brew --prefix)/opt/ffmpeg-full/bin/ffprobe" >> .env
+```
+
+`make setup` and `make doctor` both say so if the FFmpeg they find lacks libass.
 
 **Ubuntu 24.04 / Debian 13, including WSL 2:**
 
@@ -85,6 +92,7 @@ From a machine with the prerequisites above:
 ```bash
 git clone https://github.com/hitthemoney/storyforge.git && cd storyforge
 make setup          # checks prerequisites, then .venv + Python deps + web UI build; creates .env
+# macOS only: point .env at ffmpeg-full (see Prerequisites)
 make voice-setup    # optional, recommended: free local Kokoro voice (~350 MB download)
 # edit .env and set HOPSCOTCH_API_KEY=...
 make doctor         # checks Blender, FFmpeg, the voice and the API key (one tiny API call)
@@ -265,6 +273,7 @@ sanitizer so they never appear in logs, errors or manifests.
 | `STORYFORGE_SAY_VOICE` | | macOS `say` voice override |
 | `STORYFORGE_MUSIC_TRACK` | first track in `assets/music` | Background music track path, `procedural` or `none` |
 | `BLENDER_PATH` | auto-detected | Blender binary |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg` / `ffprobe` on `PATH` | FFmpeg binaries, e.g. Homebrew's keg-only `ffmpeg-full` |
 | `STORYFORGE_PARALLEL_SHOTS` | `2` | Number of Blender processes rendering shots at once |
 | `STORYFORGE_WEB_ROOT` / `STORYFORGE_WEB_DIST` | `runs/web` / `apps/web/dist` | Web job directory and built UI |
 
@@ -452,10 +461,10 @@ docs/                  architecture, voice and pacing, engine decision, evaluati
 | `.venv uses Python 3.9` (or `.venv ... does not run`) | The virtualenv was made with an old or removed Python: `rm -rf .venv && make setup` |
 | `StoryForge is not installed in .venv yet` | Run `make setup` first |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | `apps/web/package.json` was changed without updating the lockfile. Run `cd apps/web && pnpm install`, then `make setup` |
-| `make test` fails with `ffmpeg was not found` | The audio and video tests need FFmpeg and ffprobe. Install FFmpeg (see [Prerequisites](#prerequisites)) |
+| `make test` fails with `ffmpeg was not found` | The audio and video tests need FFmpeg and ffprobe. Install FFmpeg (see [Prerequisites](#prerequisites)). The tests do not read `.env`, so with a keg-only `ffmpeg-full` export `FFMPEG_PATH`/`FFPROBE_PATH` in your shell or put its `bin` on `PATH` |
 | `Hopscotch API key not found` | Set `HOPSCOTCH_API_KEY` or put the key on the first line of `private/secrets/API_KEY.txt` |
 | `renderer 'voxel' is unavailable` | Install Blender 4.2+ or set `BLENDER_PATH` |
-| doctor reports `missing filters` | Install an FFmpeg build that includes libass (for example `brew install ffmpeg`) |
+| doctor reports `missing filters: ass` | Your FFmpeg lacks libass. On macOS: `brew install ffmpeg-full`, then set `FFMPEG_PATH` and `FFPROBE_PATH` in `.env` (see [Prerequisites](#prerequisites)). On Debian/Ubuntu the `ffmpeg` package already has it |
 | `no text-to-speech provider is available` | Run `make voice-setup` for local Kokoro. On macOS, `say` is built in. Elsewhere, set `ELEVENLABS_API_KEY` or `STORYFORGE_TTS_URL` |
 | `production runs require ...` | The fixture provider, fixture TTS and stub renderer are refused outside the test suite. Unset `STORYFORGE_LLM_PROVIDER`, `STORYFORGE_RENDERER` and `STORYFORGE_TTS_PROVIDER=fixture` |
 | A run failed partway | Run `storyforge resume --output <dir>`. Completed stages and rendered shots are reused |
