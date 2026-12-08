@@ -987,8 +987,10 @@ Structured data rules:
    as one representative). Never invent someone the narration contradicts, and never add story to justify them.
 7. PLACES: 1-4 locations covering every place the camera must show, including a memory or flashback (a riverbank,
    a burned house). Location "name" fields are plain descriptive nouns ("The school", "The river bank"); never
-   invent proper nouns for places ("Millbrook", "Elm Street"). Each location has a kind from the allowed list;
-   reuse locations rather than adding many.
+   invent proper nouns for places ("Millbrook", "Elm Street"). Each location has a kind from the allowed list.
+   Give the camera somewhere to go: use 3-4 locations whenever the narration moves through more than one place
+   (home, street, school, a memory), and at least 2 unless the story truly happens in one room. A video that stays
+   in one place looks like a static set.
 8. Each character has ONE fixed body for the whole film (a child stays a child): choose builds that match how the
    narration presents them.
 
@@ -1030,7 +1032,7 @@ $narration
   (The mood is already chosen: use it for colors, builds, expressions and location lighting, never to change the
   story.)
 - Cast: 2-5 characters total (one protagonist plus 1-4 supporting characters).
-- 1-4 locations.
+- 1-4 locations (3-4 when the story moves between places; at least 2 unless it happens in one room).
 - beats.escalation must have 2-4 entries, each one concrete visual consequence.
 </requirements>
 
@@ -1061,6 +1063,10 @@ Hard rules:
    that order.
    The hook shot MUST show at least one character (ideally the protagonist, or the rule acting on a character);
    never open on an empty location. The protagonist appears in at least 40% of all shots.
+   Variety: when the story has several locations, spread the shots across them; no location holds more than 60% of
+   the shots, and every location appears at least once. People act: at most a third of the shots may have every
+   actor only "idle" or "breathe"; otherwise pick the clip that acts out the narration (walk, run, turn,
+   look_left, look_right, point, reach, recoil, surprise, afraid, sad, cry, hug, sit, stand).
 4. Show what the narration says. The description and the actions must visibly depict that shot's narration. Every
    character NAMED in a shot's narration who is physically there must be in that shot's actions; if they are not
    visible (a memory, someone far away), the description must say why. If the narration mentions the rule (a number,

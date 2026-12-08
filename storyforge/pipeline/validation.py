@@ -1409,6 +1409,91 @@ def _check_story_visuals(project: ProjectSpec, out: _Collector) -> None:
             )
 
 
+MAX_LOCATION_SHARE = 0.6
+MAX_IDLE_SHARE = 0.35
+IDLE_CLIPS = frozenset({AnimationClip.IDLE, AnimationClip.BREATHE})
+VARIETY_MIN_SHOTS = 8
+
+
+def _spread_pick(items: Sequence[ShotSpec], count: int) -> list[ShotSpec]:
+    """``count`` items spread evenly through ``items`` (so a repair changes the whole video, not one stretch)."""
+    if count <= 0 or not items:
+        return []
+    if count >= len(items):
+        return list(items)
+    step = len(items) / count
+    return [items[int(index * step + step / 2)] for index in range(count)]
+
+
+def is_idle_shot(shot: ShotSpec) -> bool:
+    """True when every actor in the shot only stands idle or breathes (nothing happens on screen)."""
+    return bool(shot.actions) and all(action.clip in IDLE_CLIPS for action in shot.actions)
+
+
+def _check_location_and_motion_variety(project: ProjectSpec, out: _Collector) -> None:
+    """Flag a storyboard that keeps almost every shot in one place or has people standing still in most shots."""
+    out.check("location_variety")
+    out.check("motion_variety")
+    shots = project.scene.shots
+    if len(shots) < VARIETY_MIN_SHOTS:
+        return
+    locations = [location.id for location in project.story.locations]
+    if len(locations) >= 2:
+        counts: dict[str, list[ShotSpec]] = {location_id: [] for location_id in locations}
+        for shot in shots:
+            counts.setdefault(shot.location_id, []).append(shot)
+        busiest, busiest_shots = max(counts.items(), key=lambda item: len(item[1]))
+        allowed = int(MAX_LOCATION_SHARE * len(shots))
+        if len(busiest_shots) > allowed:
+            # Keep the hook and the final shot where they are (openings and mirrored endings rely on them).
+            movable = [shot for shot in busiest_shots if shot.id not in (shots[0].id, shots[-1].id)]
+            to_move = _spread_pick(movable, len(busiest_shots) - allowed)
+            others = [location_id for location_id in locations if location_id != busiest]
+            unused = [location_id for location_id in others if not counts.get(location_id)]
+            out.add(
+                "location_variety",
+                "location_overuse",
+                Severity.ERROR,
+                f"{len(busiest_shots)} of {len(shots)} shots are in {busiest}; no location should hold more than "
+                f"{MAX_LOCATION_SHARE:.0%} of the video when the story has other places"
+                + (f" ({', '.join(unused)} is never shown)." if unused else "."),
+                shot_ids=[shot.id for shot in to_move],
+                field_path="scene.shots.location_id",
+                suggestion=(
+                    f"Move these shots to {', '.join(others)} where the narration allows it (the moment the "
+                    "story happens there, a memory, the place a character goes next), updating the camera and "
+                    "description to match the new place."
+                ),
+            )
+    elif len(shots) >= 20:
+        out.add(
+            "location_variety",
+            "single_location_story",
+            Severity.WARNING,
+            f"All {len(shots)} shots happen in one location; the video will look like a single static set.",
+            field_path="story.locations",
+            repairable=False,
+            suggestion="Give the story 2-4 places the camera can visit.",
+        )
+    idle_shots = [shot for shot in shots if is_idle_shot(shot)]
+    allowed_idle = int(MAX_IDLE_SHARE * len(shots))
+    if len(idle_shots) > allowed_idle:
+        to_fix = _spread_pick(idle_shots, len(idle_shots) - allowed_idle)
+        out.add(
+            "motion_variety",
+            "idle_overuse",
+            Severity.ERROR,
+            f"{len(idle_shots)} of {len(shots)} shots only show people standing idle or breathing; at most "
+            f"{MAX_IDLE_SHARE:.0%} may be static.",
+            shot_ids=[shot.id for shot in to_fix],
+            field_path="scene.shots.actions",
+            suggestion=(
+                "Give each listed shot an action that acts out its narration: walk or run to somewhere, turn, "
+                "look_left/look_right, point, reach, recoil, surprise, afraid, sad, cry, hug, sit or stand."
+            ),
+        )
+
+
 def _shots_containing(shots: Sequence[ShotSpec], phrase: str, *, descriptions: bool = False) -> list[str]:
     return [shot.id for shot in shots if phrase in shot.narration or (descriptions and phrase in shot.description)]
 
@@ -1557,6 +1642,7 @@ def validate_project(project: ProjectSpec) -> QualityReport:
     _check_narration(project, out)
     _check_story(project, out)
     _check_story_visuals(project, out)
+    _check_location_and_motion_variety(project, out)
     _check_style(project, out)
     for shot in project.scene.shots:
         _sound_cue_bounds(shot, out)
@@ -1593,6 +1679,7 @@ __all__ = [
     "echo_shared_words",
     "increment_number_text",
     "invented_place_names",
+    "is_idle_shot",
     "last_line_echoes_first",
     "name_mention_counts",
     "narration_color",

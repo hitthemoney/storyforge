@@ -212,3 +212,53 @@ def test_negated_change_after_the_verb_is_not_a_narrated_change() -> None:
     assert not narration_mentions_number_change("To a red number above the liar's head. Truth changes nothing.")
     assert narration_mentions_number_change("Her number changed to 3.")
     assert narration_mentions_number_change("Truth changes nothing, but the 7 rose.")
+
+
+# -- location and motion variety ---------------------------------------------------
+
+
+def _with_shots(project: ProjectSpec, shots: list[ShotSpec]) -> ProjectSpec:
+    return project.model_copy(update={"scene": project.scene.model_copy(update={"shots": shots})})
+
+
+def _variety_issue(project: ProjectSpec, code: str):
+    return next((issue for issue in validate_project(project).issues if issue.code == code), None)
+
+
+def test_spread_out_storyboard_passes_variety_checks(project: ProjectSpec) -> None:
+    codes = _codes(project)
+    assert "location_overuse" not in codes
+    assert "idle_overuse" not in codes
+
+
+def test_one_location_holding_most_shots_is_blocking(project: ProjectSpec) -> None:
+    busiest = project.scene.shots[0].location_id
+    shots = [shot.model_copy(update={"location_id": busiest}) for shot in project.scene.shots]
+    issue = _variety_issue(_with_shots(project, shots), "location_overuse")
+    assert issue is not None
+    assert issue.severity == Severity.ERROR
+    allowed = int(0.6 * len(shots))
+    assert len(issue.shot_ids) == len(shots) - allowed
+    # The hook and the final shot are never asked to move.
+    assert shots[0].id not in issue.shot_ids
+    assert shots[-1].id not in issue.shot_ids
+    assert "never shown" in issue.message
+
+
+def test_mostly_idle_storyboard_is_blocking_and_flags_the_excess(project: ProjectSpec) -> None:
+    shots = [
+        shot.model_copy(update={"actions": [action.model_copy(update={"clip": "idle"}) for action in shot.actions]})
+        for shot in project.scene.shots
+    ]
+    issue = _variety_issue(_with_shots(project, shots), "idle_overuse")
+    assert issue is not None
+    assert issue.severity == Severity.ERROR
+    idle = sum(1 for shot in shots if shot.actions)
+    assert len(issue.shot_ids) == idle - int(0.35 * len(shots))
+    assert len(set(issue.shot_ids)) == len(issue.shot_ids)
+
+
+def test_short_storyboards_skip_variety_checks(project: ProjectSpec) -> None:
+    busiest = project.scene.shots[0].location_id
+    shots = [shot.model_copy(update={"location_id": busiest}) for shot in project.scene.shots[:5]]
+    assert _variety_issue(_with_shots(project, shots), "location_overuse") is None
