@@ -1414,6 +1414,7 @@ def _check_story_visuals(project: ProjectSpec, out: _Collector) -> None:
 MAX_LOCATION_SHARE = 0.6
 MAX_IDLE_SHARE = 0.35
 IDLE_CLIPS = frozenset({AnimationClip.IDLE, AnimationClip.BREATHE})
+MAX_PRESENTER_SHARE = 0.3
 VARIETY_MIN_SHOTS = 8
 
 
@@ -1430,6 +1431,11 @@ def _spread_pick(items: Sequence[ShotSpec], count: int) -> list[ShotSpec]:
 def is_idle_shot(shot: ShotSpec) -> bool:
     """True when every actor in the shot only stands idle or breathes (nothing happens on screen)."""
     return bool(shot.actions) and all(action.clip in IDLE_CLIPS for action in shot.actions)
+
+
+def is_presenter_shot(shot: ShotSpec) -> bool:
+    """True when every actor faces the camera: the shot reads as someone addressing the viewer, not a scene."""
+    return bool(shot.actions) and all(action.facing == Facing.CAMERA for action in shot.actions)
 
 
 def _check_location_and_motion_variety(project: ProjectSpec, out: _Collector) -> None:
@@ -1492,6 +1498,25 @@ def _check_location_and_motion_variety(project: ProjectSpec, out: _Collector) ->
             suggestion=(
                 "Give each listed shot an action that acts out its narration: walk or run to somewhere, turn, "
                 "look_left/look_right, point, reach, recoil, surprise, afraid, sad, cry, hug, sit or stand."
+            ),
+        )
+    presenter_shots = [shot for shot in shots if is_presenter_shot(shot)]
+    allowed_presenter = int(MAX_PRESENTER_SHARE * len(shots))
+    if len(presenter_shots) > allowed_presenter:
+        to_fix = _spread_pick(presenter_shots, len(presenter_shots) - allowed_presenter)
+        out.add(
+            "motion_variety",
+            "presenter_overuse",
+            Severity.ERROR,
+            f"{len(presenter_shots)} of {len(shots)} shots have every actor facing the camera, so the film plays "
+            f"like someone talking to the viewer; at most {MAX_PRESENTER_SHARE:.0%} may. The narration is a "
+            "voice-over: stage the scene it describes.",
+            shot_ids=[shot.id for shot in to_fix],
+            field_path="scene.shots.actions.facing",
+            suggestion=(
+                "Stage each listed shot third-person, as a film scene: the actors face each other "
+                "(toward_subject with look_at_actor_id), the place or thing they react to (left, right, away) or "
+                "move through it (walk/run with an end_position), while the narration plays over the action."
             ),
         )
 

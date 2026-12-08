@@ -571,6 +571,15 @@ class FixtureProvider(LLMProvider):
                 return location_id
         return current if current in location_ids else location_ids[0]
 
+    @staticmethod
+    def _facing(index: int, slot: int, others: list[str]) -> Facing:
+        """Third-person staging: actors face each other or the scene; every fourth shot looks at the camera."""
+        if index % 4 == 0:
+            return Facing.CAMERA
+        if others:
+            return Facing.TOWARD_SUBJECT
+        return (Facing.LEFT, Facing.RIGHT, Facing.AWAY)[index % 3]
+
     def _shot(
         self,
         index: int,
@@ -623,8 +632,8 @@ class FixtureProvider(LLMProvider):
                     expression=expression_by_beat[beat],
                     position=positions[slot],
                     end_position=end_position,
-                    facing=Facing.TOWARD_SUBJECT if others and slot > 0 else Facing.CAMERA,
-                    look_at_actor_id=actor_ids[0] if slot > 0 else None,
+                    facing=self._facing(index, slot, others),
+                    look_at_actor_id=(actor_ids[0] if slot > 0 else others[0]) if others and index % 4 else None,
                     intensity=round(0.55 + 0.4 * rng.random(), 2),
                 )
             )

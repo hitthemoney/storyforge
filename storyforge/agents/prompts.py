@@ -1067,6 +1067,16 @@ Hard rules:
    the shots, and every location appears at least once. People act: at most a third of the shots may have every
    actor only "idle" or "breathe"; otherwise pick the clip that acts out the narration (walk, run, turn,
    look_left, look_right, point, reach, recoil, surprise, afraid, sad, cry, hug, sit, stand).
+3a. Third-person staging. The narration is a VOICE-OVER laid over a film: the protagonist may narrate ("I"), but
+    nobody on screen is talking to the viewer. Stage every shot as a scene the narration describes, watched from
+    the outside: the protagonist DOING the thing the line says (walking somewhere, reaching for something, turning
+    toward a sound, recoiling, sitting down), other characters doing what the line says they did, the rule acting on
+    them. Actors face each other ("toward_subject" with look_at_actor_id), face what they react to ("left",
+    "right", "away") or move through the shot; "camera" facing is the exception (at most about a quarter of the
+    shots, typically reaction close-ups and the final look). Never use a shot of someone just standing there while
+    the narration explains; when the line is reflection ("I knew then..."), show the action that knowledge leads to
+    or what the protagonist is looking at. Narration may hand off to a short dialogue line (rule 12) when a
+    character speaks inside the scene.
 4. Show what the narration says. The description and the actions must visibly depict that shot's narration. Every
    character NAMED in a shot's narration who is physically there must be in that shot's actions; if they are not
    visible (a memory, someone far away), the description must say why. If the narration mentions the rule (a number,

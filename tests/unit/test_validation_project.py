@@ -262,3 +262,19 @@ def test_short_storyboards_skip_variety_checks(project: ProjectSpec) -> None:
     busiest = project.scene.shots[0].location_id
     shots = [shot.model_copy(update={"location_id": busiest}) for shot in project.scene.shots[:5]]
     assert _variety_issue(_with_shots(project, shots), "location_overuse") is None
+
+
+def test_storyboard_of_actors_facing_the_camera_is_blocking(project: ProjectSpec) -> None:
+    shots = [
+        shot.model_copy(update={"actions": [action.model_copy(update={"facing": "camera"}) for action in shot.actions]})
+        for shot in project.scene.shots
+    ]
+    issue = _variety_issue(_with_shots(project, shots), "presenter_overuse")
+    assert issue is not None
+    assert issue.severity == Severity.ERROR
+    presenter = sum(1 for shot in shots if shot.actions)
+    assert len(issue.shot_ids) == presenter - int(0.3 * len(shots))
+
+
+def test_spread_out_storyboard_is_not_a_presenter_video(project: ProjectSpec) -> None:
+    assert "presenter_overuse" not in _codes(project)
