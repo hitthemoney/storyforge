@@ -97,10 +97,10 @@ OVERLAY_MULTILINE_SCALE = 0.7
 RULE_GLOW_HALO_RISE = 0.14
 # Floating glyphs over an actor that also wears a rule-glow halo float above the halo instead of through it.
 RULE_GLOW_HALO_CLEARANCE = 0.1
-# A shadow_double stands ~0.8 torso widths to one side of its actor (sf_blender/overlays.py SHADOW_DOUBLE_*), on
+# A shadow_double stands ~1.15 torso widths to one side of its actor (sf_blender/overlays.py SHADOW_DOUBLE_*), on
 # whichever side faces the frame center. Framing an actor that carries one fits this multiple of the actor's
 # width (about 1.2 m for an adult) so the double's body is in frame on either side.
-SHADOW_DOUBLE_FRAME_FACTOR = 1.37
+SHADOW_DOUBLE_FRAME_FACTOR = 1.6
 # The "rise" animation drifts the glyph this far (world units) above its anchor by the end of its window.
 OVERLAY_RISE_DRIFT = 0.08
 # Pop-in overshoot (1.2x for a few frames), pulse (1.12x) and the dark outline shell around every glyph.

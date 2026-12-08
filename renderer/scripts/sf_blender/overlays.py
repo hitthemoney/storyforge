@@ -67,9 +67,9 @@ HIDDEN_SCALE = 0.0001
 SHADOW_DOUBLE_HEX = "#07060b"
 # Linear coverage: 0.75 passes 25 % of the light, which after the display transform reads as about half see-through.
 SHADOW_DOUBLE_ALPHA = 0.75
-SHADOW_DOUBLE_SIDE_WIDTHS = 0.8  # lateral offset in torso widths (center to center): peeks out beside the actor
+SHADOW_DOUBLE_SIDE_WIDTHS = 1.15  # lateral offset in torso widths (center to center): peeks out beside the actor
 SHADOW_DOUBLE_MIN_SIDE = 0.3  # meters, lower bound of that offset
-SHADOW_DOUBLE_BEHIND = 0.35  # meters behind the actor (along its back)
+SHADOW_DOUBLE_BEHIND = 0.2  # meters behind the actor (along its back)
 SHADOW_DOUBLE_LEAD_S = 0.5  # a mirroring double plays the actor's action this far ahead
 SHADOW_DOUBLE_TRAVEL = 1.2  # meters a walk/run double covers when the actor itself stays put
 SHADOW_DOUBLE_FADE_FRAMES = 6
