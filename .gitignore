@@ -34,3 +34,6 @@ docs/presentation.md
 output/
 *.log
 docs/poster-src/
+
+# Claude Code local state (helper worktrees, settings)
+.claude/
